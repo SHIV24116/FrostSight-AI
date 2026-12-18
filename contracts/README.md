@@ -1,0 +1,71 @@
+# Proposed v1 interfaces
+
+[Team plan](../README.md) · [Frame example](frame.json) · [History item](event.json)
+
+These are design agreements for review. Names below describe future functions. The JSON examples are the reference for spelling, nesting and types. Thresholds are starting points to validate.
+
+## Python boundaries
+
+Member 3 supplies camera_id and a new session_id on each start. Use increasing frame_id within a session, source_ms from clip position or elapsed live capture time, and timestamp as UTC processing time in ISO 8601. Never time a recording by inference speed.
+
+| Owner | Public call | Returns |
+|---|---|---|
+| 1 | cv_engine.frames(source, stride) | Iterator of (frame_id, source_ms, original). Source is a webcam index or resolved file path. Closing releases capture. |
+| 1 | cv_engine.process(original, mode) | Dictionary with enhanced, fog_level, method and warning |
+| 2 | ai_engine.analyze(session_id, frame_id, original, enhanced, fog_level) | Dictionary with objects and all four count fields from frame.json |
+| 2 | ai_engine.reset(session_id) | Release tracking state on stop or failure |
+| 3 | Backend assembles frame.json | Merge identities, timestamps, CV metadata, AI result, state, processing fps and active_alerts. Keep pixel arrays out of JSON. |
+
+Both images are unannotated NumPy uint8 BGR arrays shaped (360, 640, 3). Never mutate the original. For independent tests use two local arrays of that shape and the example metadata. No raw images are bundled.
+
+| fog_level | Automatic method | warning |
+|---|---|---|
+| clear | none | null |
+| light | clahe | null |
+| moderate | dcp | null |
+| dense | dcp_conservative | limited_visibility |
+| unknown | none | insufficient_visibility |
+
+Use auto initially. Optional manual modes none, clahe and dcp may override light and moderate only. Preserve warnings. Unknown covers unusable images. A disconnected device is offline.
+
+## Detection evidence
+
+Labels are person, bicycle, motorcycle, car, bus and truck. Each object has one or both views. A missing view is null. Boxes are [left, top, right, bottom] in source pixels from top left, exclusive right and bottom. Confidence is 0–1. track_id is a session-local integer or null when untracked.
+
+1. Unknown overrides all evidence with insufficient_visibility (red), even if the object list is empty at frame level. Suppress pedestrian alerts.
+2. Same-class one-to-one match with IoU above 0.5 gives consistent (green).
+3. Enhanced-only on the current frame and at least four of the last five processed frames for that track gives persistent (yellow). Require a full five-frame window.
+4. Other unmatched evidence is unstable (orange). Preserve original-only losses.
+
+Count non-null views separately. Count consistent rows once. unverified_objects counts all other rows, including original-only. A match indicates agreement, never ground truth.
+
+## Backend to React
+
+One active source for the demo. Return JSON with HTTP 200 on success except MJPEG streams. Errors carry code and message strings with 400 for invalid input, 409 for session conflicts or 503 for unavailable devices.
+
+| Request | Agreement |
+|---|---|
+| POST /api/upload | Multipart field file, return video_id string |
+| POST /api/camera/start | JSON camera_id, mode and optional video_id. Omit video_id for configured webcam. Return session_id and state running. |
+| POST /api/camera/stop | JSON session_id, return state idle |
+| GET /api/status | Latest frame.json while running. Otherwise state idle, starting or offline with camera_id and message. |
+| WS /ws/metrics | Same payloads as status. Discard stale session IDs and out-of-order frames. |
+| GET /api/stream/original and /api/stream/enhanced | MJPEG previews. Independent streams can drift. |
+| GET /api/events?camera_id=CAM_01 | Newest first array of event.json items, empty array if none |
+| GET /api/analytics | Later, hourly counts and durations by camera from sampled visibility intervals. Events alone cannot establish duration. |
+
+For exact comparisons plan GET /api/frames/{session_id}/{frame_id}/{view}. Return JPEG for original or enhanced from a bounded cache, 404 when evicted. Fetch both for the same metrics record before drawing boxes. Pause freezes that pair locally. Snapshot saves the pair locally. Hide unsupported controls until connected. Build overview trends from session metrics and label the time window.
+
+## Event rules owned by Member 3
+
+| event_type | Trigger | severity |
+|---|---|---|
+| LOW_VISIBILITY | Continuous dense for 10 s | high |
+| DETERIORATION | Increase of at least two steps between consecutive known samples in clear, light, moderate, dense order | medium |
+| UNCERTAIN_PERSON | Enhanced-only person becomes persistent | high |
+| CAMERA_OBSTRUCTION | Continuous unknown for 10 s, cause unconfirmed | high |
+| VISIBILITY_RESTORED | Continuous clear for 30 s after degraded or unknown footage | low |
+
+Fire once per episode. Rearm after condition clears and a proposed 60 s cooldown per camera and type. Reset continuity on gaps or restart. Unknown breaks severity comparisons. active_alerts lists ongoing triggered conditions, excluding recovery. The example starts dense at zero and the person has just appeared.
+
+S3 metadata uses the history item without notification_status or URLs. Derive snapshot keys from event_id. Add notification_status (pending, sent, failed or skipped) and fresh URLs when serving history. Sent means SNS accepted the request. The example paths are placeholders.

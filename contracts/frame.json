@@ -1,0 +1,59 @@
+{
+  "camera_id": "CAM_01",
+  "session_id": "S01",
+  "frame_id": 100,
+  "source_ms": 10000,
+  "timestamp": "2026-12-18T01:00:10Z",
+  "fog_level": "dense",
+  "method": "dcp_conservative",
+  "warning": "limited_visibility",
+  "original_objects": 1,
+  "enhanced_objects": 2,
+  "consistent_objects": 1,
+  "unverified_objects": 1,
+  "state": "running",
+  "fps": 10,
+  "active_alerts": [
+    "LOW_VISIBILITY"
+  ],
+  "objects": [
+    {
+      "label": "car",
+      "track_id": 1,
+      "original": {
+        "box": [
+          100,
+          150,
+          240,
+          260
+        ],
+        "confidence": 0.78
+      },
+      "enhanced": {
+        "box": [
+          104,
+          151,
+          242,
+          261
+        ],
+        "confidence": 0.91
+      },
+      "status": "consistent"
+    },
+    {
+      "label": "person",
+      "track_id": 2,
+      "original": null,
+      "enhanced": {
+        "box": [
+          320,
+          120,
+          350,
+          220
+        ],
+        "confidence": 0.73
+      },
+      "status": "unstable"
+    }
+  ]
+}

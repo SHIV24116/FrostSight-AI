@@ -1,0 +1,19 @@
+{
+  "camera_id": "CAM_01",
+  "session_id": "S01",
+  "frame_id": 100,
+  "source_ms": 10000,
+  "timestamp": "2026-12-18T01:00:10Z",
+  "original_objects": 1,
+  "enhanced_objects": 2,
+  "consistent_objects": 1,
+  "unverified_objects": 1,
+  "fog_level": "dense",
+  "event_id": "EVT_1024",
+  "location": "Main Campus Gate",
+  "event_type": "LOW_VISIBILITY",
+  "severity": "high",
+  "notification_status": "sent",
+  "original_url": "/demo/EVT_1024/original.jpg",
+  "enhanced_url": "/demo/EVT_1024/enhanced.jpg"
+}
