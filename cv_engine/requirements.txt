@@ -1,0 +1,10 @@
+# Frame capture and image processing
+opencv-python  # Read video, extract edges and apply CLAHE and erosion.
+numpy          # Represent frames as arrays and calculate fog features.
+
+# Fog classification
+scikit-learn   # Train and run the Random Forest fog classifier.
+joblib         # Save the trained classifier and reload it for live use.
+
+# Training data preparation
+pandas         # Organize labelled feature rows and read/write training CSVs.
