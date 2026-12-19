@@ -1,0 +1,149 @@
+"""Train the four-level fog model from prepare_dataset.py output.
+
+From the project root, run
+    py -m cv_engine.training.train_classifier data/features.csv fog_v1.joblib
+"""
+
+import argparse
+import csv
+from collections import Counter, defaultdict
+from math import isfinite
+from pathlib import Path
+from random import Random
+
+from cv_engine.config import FEATURE_NAMES, FOREST_TREES, RANDOM_SEED
+
+_LABELS = ("clear", "light", "moderate", "dense")
+_TEST_FRACTION = 0.20
+
+
+def _read_data(path: Path):
+    """Return aligned feature rows, labels and camera/video IDs."""
+    features, labels, groups = [], [], []
+    reserved = 0
+    with path.open(encoding="utf-8-sig", newline="") as file:
+        reader = csv.DictReader(file)
+        columns = reader.fieldnames or []
+        required = {"label", "group_id", *FEATURE_NAMES}
+        if not required.issubset(columns) or len(columns) != len(set(columns)):
+            raise ValueError("Missing or duplicate columns. Use prepare_dataset.py output.")
+
+        for row in reader:
+            where = f"{path} line {reader.line_num}"
+            label = (row["label"] or "").strip().lower()
+            group = (row["group_id"] or "").strip()
+            if not group or None in row:
+                raise ValueError(f"{where}: missing group_id or extra fields")
+            if label == "unknown":
+                reserved += 1
+                continue
+            if label not in _LABELS:
+                raise ValueError(f"{where}: invalid label {label!r}")
+
+            # Only the configured measurements go into the forest.
+            values = [float(row[name] or "nan") for name in FEATURE_NAMES]
+            if not all(isfinite(value) for value in values):
+                raise ValueError(f"{where}: missing or non-finite feature")
+            features.append(values)
+            labels.append(label)
+            groups.append(group)
+
+    print(f"Reserved {reserved} unknown rows for separate reliability checks.")
+    return features, labels, groups
+
+
+def _split_groups(labels, groups):
+    """Find a reproducible holdout without using any model scores."""
+    by_group = defaultdict(Counter)
+    for label, group in zip(labels, groups, strict=True):
+        by_group[group][label] += 1
+
+    for label in _LABELS:
+        if sum(label in counts for counts in by_group.values()) < 2:
+            raise ValueError(f"Need {label} examples from at least two distinct groups.")
+
+    # Try several group orders because cameras can have very different sizes.
+    rng = Random(RANDOM_SEED)
+    order = sorted(by_group)
+    totals = Counter(labels)
+    best_groups = None
+    best_gap = float("inf")
+    for _ in range(100):
+        rng.shuffle(order)
+        held = Counter()
+        for end, group in enumerate(order, start=1):
+            held.update(by_group[group])
+            if any(held[k] == totals[k] for k in _LABELS):
+                break  # Adding groups cannot restore a missing training class.
+            if all(held[k] > 0 for k in _LABELS):
+                gap = abs(sum(held.values()) / len(labels) - _TEST_FRACTION)
+                if gap < best_gap:
+                    best_gap = gap
+                    best_groups = set(order[:end])
+
+    if best_groups is None:
+        raise ValueError("No valid split found in 100 trials. Check class coverage by group.")
+
+    train, test = [], []
+    for index, group in enumerate(groups):
+        if group in best_groups:
+            test.append(index)
+        else:
+            train.append(index)
+    return train, test
+
+
+def train_classifier(dataset: Path, output: Path) -> None:
+    """Fit once on training groups, evaluate on unseen groups and save that model."""
+    import joblib
+    import sklearn
+    from sklearn.ensemble import RandomForestClassifier
+    from sklearn.metrics import accuracy_score, classification_report, f1_score
+
+    if output.exists():
+        raise FileExistsError(f"Choose a new model filename: {output}")
+
+    features, labels, groups = _read_data(dataset)
+    train, test = _split_groups(labels, groups)
+    print(f"Training rows: {len(train)}, test rows: {len(test)}")
+
+    model = RandomForestClassifier(n_estimators=FOREST_TREES, random_state=RANDOM_SEED)
+    model.fit([features[i] for i in train], [labels[i] for i in train])
+
+    actual = [labels[i] for i in test]
+    predicted = model.predict([features[i] for i in test])
+    metrics = {
+        "accuracy": accuracy_score(actual, predicted),
+        "macro_f1": f1_score(actual, predicted, average="macro"),
+    }
+    print(classification_report(actual, predicted, labels=list(_LABELS), zero_division=0))
+    print(f"Accuracy: {metrics['accuracy']:.3f}, macro F1: {metrics['macro_f1']:.3f}")
+
+    # The prediction module will need the same input order and model format.
+    bundle = {
+        "format_version": 1,
+        "sklearn_version": sklearn.__version__,
+        "feature_names": FEATURE_NAMES,
+        "labels": _LABELS,
+        "model": model,
+        "test_groups": sorted({groups[i] for i in test}),
+        "metrics": metrics,
+    }
+    with output.open("xb") as file:
+        joblib.dump(bundle, file)
+    print(f"Saved model to {output}")
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description="Train and evaluate the fog classifier.")
+    parser.add_argument("dataset", type=Path, help="CSV from prepare_dataset.py")
+    parser.add_argument("output", type=Path, help="New .joblib file in an existing directory")
+    args = parser.parse_args()
+    try:
+        train_classifier(args.dataset, args.output)
+    except (ImportError, OSError, ValueError, csv.Error) as error:
+        parser.error(str(error))
+
+
+if __name__ == "__main__":
+    main()
