@@ -1,0 +1,10 @@
+# Detection and tracking
+ultralytics   # YOLOv8n detector and ByteTrack; installs torch, torchvision and opencv-python.
+lap           # Fast linear assignment used by ByteTrack.
+
+# Frame handling
+opencv-python # Letterboxing, box clipping and BGR arrays shared with cv_engine.
+numpy         # Represent frames and detections.
+
+# Tests
+pytest
