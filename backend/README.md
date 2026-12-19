@@ -1,19 +1,32 @@
 # Backend and AWS
 
-FastAPI is the integration point between React, the CV engine and AI engine. Local development defaults to deterministic fake engines and a disk backed event store. Engine adapters follow `contracts/README.md`: capture yields `(frame_id, source_ms, original)`; CV returns the enhanced array and visibility metadata; AI analyzes the same original/enhanced pair. No AWS credentials are needed for local mode.
+FastAPI runs one local capture session at a time. The default `cv` mode loads
+`cv_engine/models/fog_v2.joblib` once and opens a fresh adaptive processor per
+session. This is a development model. Validate it on local conditions before
+relying on alerts. Only load trusted joblib files. Set `FROSTSIGHT_MODEL_PATH`
+to use another compatible bundle.
 
-## Setup
+## Local development
 
-Use Python 3.10 or newer. From this folder:
+From the **repository root**, use the shared Python environment (tested with
+Python 3.15). Use one OpenCV package only. Start the API in terminal one.
 
 ```powershell
-py -3.11 -m venv .venv
-.venv\Scripts\Activate.ps1
-python -m pip install -r requirements.txt
-uvicorn app.main:app --reload
+.\.venv\Scripts\Activate.ps1
+python -m pip install -r backend/requirements-dev.txt
+python -m uvicorn app.main:app --app-dir backend --host 127.0.0.1 --port 8000
 ```
 
-The API listens on `http://127.0.0.1:8000`; OpenAPI is at `/docs`. Uploads and local event snapshots are stored under `.frostsight/` and should not be committed. Configure with `FROSTSIGHT_`-prefixed environment variables: `CORS_ORIGINS`, `DEFAULT_CAMERA_INDEX`, `CAMERA_STRIDE`, and `ENGINE_MODE` (`fake` or `real`). For AWS delivery also set `S3_BUCKET`, `DYNAMODB_TABLE`, `SNS_TOPIC_ARN`, and `AWS_REGION`; credentials come from the AWS role/provider chain. Set `CORS_ORIGINS` to the React origin. Do not commit credentials or `.env`.
+In terminal two run `cd frontend`, `npm ci` on a new checkout, then `npm run dev`.
+Open the URL Vite prints. Under Live Monitoring choose a video and select
+Upload and start. Start camera uses a device on the backend host. Stop the
+current session before switching inputs. Demo mode remains available in Settings.
+
+The API exposes docs at http://127.0.0.1:8000/docs. Local uploads and event
+snapshots remain under `backend/.frostsight/` until removed. Configure settings
+in `backend/.env` or the environment with the `FROSTSIGHT_` prefix. Common
+options are `DEFAULT_CAMERA_INDEX`, `CAMERA_STRIDE`, `DEFAULT_LOCATION`,
+`CORS_ORIGINS` and `ENGINE_MODE`. No AWS credentials are required locally.
 
 ## API
 
@@ -25,9 +38,16 @@ The API listens on `http://127.0.0.1:8000`; OpenAPI is at `/docs`. Uploads and l
 - `GET /api/frames/{session_id}/{frame_id}/{view}`: JPEG from bounded paired cache.
 - `GET /api/events?camera_id=...`: newest first event contract; local snapshots use API URLs.
 
-`app.engines` defaults to deterministic fake engines. Set `FROSTSIGHT_ENGINE_MODE=real` to load the module-level public functions specified in the contracts. The current repository has no CV or AI implementation files, only their READMEs, so real capture, uploaded clip playback, and model inference remain unverified. Fake capture emits five frames for repeatable demos.
+Status wraps the latest frame in `frame` and includes session state and
+`engine_mode`. WebSocket messages are bare frames. Use session state for
+end of playback. Uploaded footage follows the source timeline as processing
+speed permits. Pause uses the paired JPEG cache.
 
-Sample fake frame summary at the end of a run: `camera_id=CAM_01`, `frame_id=5`, `fog_level=dense`, `original_objects=1`, `enhanced_objects=2`, `consistent_objects=1`, `unverified_objects=1`; the AI stand-in marks the car consistent and the persistent person as enhanced-only. Full field spelling and shape follow [the shared frame example](../contracts/frame.json).
+- `cv` runs real capture, classification, enhancement and visibility events.
+  Empty objects and zero counts represent unavailable AI in the v1 contract.
+- `fake` explicitly selects synthetic CV and AI for testing.
+- `real` requires the future `ai_engine.analyze` and `ai_engine.reset` functions
+  alongside real CV. Missing functions fail startup.
 
 ## AWS
 
@@ -39,4 +59,5 @@ For API S3 delivery configure bucket/table/topic/region using the corresponding 
 
 ## Checks
 
-Install `requirements-dev.txt` and run `python -m pytest tests`. The integrated CV and AI libraries are external sibling modules and must be present and injected before claiming real end-to-end inference. Timed fake replay is covered by the backend tests.
+From the root run `python -m pytest backend/tests`. The test suite uses a
+temporary video to exercise CV-only capture, snapshots and session isolation.

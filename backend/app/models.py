@@ -75,6 +75,7 @@ class SessionRequest(BaseModel):
 
 
 class StatusResponse(BaseModel):
+    engine_mode: Literal["cv", "real", "fake"]
     state: Literal["running", "idle", "starting", "offline"]
     camera_id: str | None = None
     session_id: str | None = None

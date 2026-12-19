@@ -1,6 +1,5 @@
 """AWS event delivery boundary. Credentials are resolved by the standard AWS provider chain."""
 import json
-from dataclasses import replace
 from .models import EventItem
 
 
@@ -17,7 +16,7 @@ class AwsEventService:
         # Metadata is written last so it is the only S3 notification trigger.
         metadata = event.model_dump(exclude={"notification_status", "original_url", "enhanced_url"}, mode="json")
         s3.put_object(Bucket=self.bucket, Key=f"{prefix}/metadata.json", Body=json.dumps(metadata).encode(), ContentType="application/json", ServerSideEncryption="AES256")
-        return replace(event, notification_status="pending")
+        return event.model_copy(update={"notification_status": "pending"})
 
     def signed_snapshot_urls(self, event_id: str, expires: int = 900) -> tuple[str, str]:
         import boto3

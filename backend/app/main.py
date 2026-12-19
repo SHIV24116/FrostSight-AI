@@ -1,4 +1,5 @@
 import asyncio
+from contextlib import asynccontextmanager
 import re
 import uuid
 from fastapi import FastAPI, UploadFile, File, HTTPException, WebSocket, WebSocketDisconnect, Query
@@ -14,9 +15,20 @@ from .store import LocalEventStore, MediaCache
 settings = get_settings()
 events, media = LocalEventStore(settings.event_dir), MediaCache()
 aws_events = AwsEventService(settings.s3_bucket, settings.dynamodb_table, settings.sns_topic_arn, settings.aws_region) if settings.s3_bucket and settings.dynamodb_table else None
-cv_engine, ai_engine = create_engines(settings.engine_mode)
+cv_engine, ai_engine = create_engines(settings.engine_mode, settings.model_path)
 pipeline = SessionPipeline(events, media, settings.default_location, settings.live_queue_size, cv=cv_engine, ai=ai_engine, stride=settings.camera_stride, delivery=aws_events)
-app = FastAPI(title=settings.app_name, version="1.0.0")
+
+
+@asynccontextmanager
+async def lifespan(app):
+    try:
+        yield
+    finally:
+        if pipeline.session_id and pipeline.state in {"running", "starting"}:
+            await pipeline.stop(pipeline.session_id)
+
+
+app = FastAPI(title=settings.app_name, version="1.0.0", lifespan=lifespan)
 app.add_middleware(CORSMiddleware, allow_origins=settings.allowed_origins, allow_credentials=True, allow_methods=["*"], allow_headers=["*"])
 
 
@@ -36,6 +48,7 @@ async def upload(file: UploadFile = File(...)):
         while chunk := await file.read(1024 * 1024):
             size += len(chunk)
             if size > settings.max_upload_bytes:
+                out.close()
                 path.unlink(missing_ok=True)
                 raise HTTPException(400, detail={"code": "upload_too_large", "message": "file exceeds configured limit"})
             out.write(chunk)
@@ -45,8 +58,10 @@ async def upload(file: UploadFile = File(...)):
     try:
         import cv2
         capture = cv2.VideoCapture(str(path))
-        valid = capture.isOpened() and capture.read()[0]
-        capture.release()
+        try:
+            valid = capture.isOpened() and capture.read()[0]
+        finally:
+            capture.release()
         if not valid: raise ValueError("video contains no decodable frame")
     except ImportError:
         path.unlink(missing_ok=True)
@@ -79,7 +94,7 @@ async def stop(request: SessionRequest):
 @app.get("/api/status", response_model=StatusResponse)
 async def status():
     state, camera, session, message, frame = pipeline.status()
-    return StatusResponse(state=state, camera_id=camera, session_id=session, message=message, frame=frame)
+    return StatusResponse(engine_mode=settings.engine_mode, state=state, camera_id=camera, session_id=session, message=message, frame=frame)
 
 
 @app.websocket("/ws/metrics")
@@ -94,7 +109,12 @@ async def metrics(socket: WebSocket):
             if frame and frame.frame_id > last_frame_id:
                 await socket.send_json(frame.model_dump(mode="json"))
                 last_frame_id = frame.frame_id
-            await asyncio.sleep(.1)
+            try:
+                message = await asyncio.wait_for(socket.receive(), timeout=.1)
+                if message["type"] == "websocket.disconnect":
+                    break
+            except asyncio.TimeoutError:
+                pass
     except (WebSocketDisconnect, asyncio.CancelledError):
         return
 
@@ -118,8 +138,8 @@ async def list_events(camera_id: str | None = Query(default=None)):
 
 async def _mjpeg(view: str):
     last_key = None
-    while True:
-        session_id = pipeline.session_id
+    session_id = pipeline.session_id
+    while session_id == pipeline.session_id:
         frame = pipeline.frames.get(session_id or "")
         if frame:
             key = (frame.session_id, frame.frame_id)

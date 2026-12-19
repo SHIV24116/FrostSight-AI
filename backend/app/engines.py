@@ -1,4 +1,4 @@
-"""Deterministic stand-ins for the CV and AI libraries described by contracts/README.md."""
+"""Engine selection. Synthetic results require explicit fake mode."""
 from dataclasses import dataclass
 import importlib
 from typing import Iterator
@@ -43,12 +43,14 @@ class FakeAIEngine:
         return None
 
 
-class CVLibraryAdapter:
-    """Adapter for the public functions specified in contracts/README.md."""
-    def __init__(self, module): self.module = module
-    def frames(self, source, stride=3): return self.module.frames(source, stride)
-    def process(self, original, mode="auto"): return self.module.process(original, mode)
-    def reset(self, session_id): return None
+class DisabledAI:
+    """Keep the v1 wire format without synthesizing detections."""
+    def analyze(self, session_id, frame_id, original, enhanced, fog_level):
+        return dict(objects=[], original_objects=0, enhanced_objects=0,
+                    consistent_objects=0, unverified_objects=0)
+
+    def reset(self, session_id):
+        pass
 
 
 class AILibraryAdapter:
@@ -58,21 +60,18 @@ class AILibraryAdapter:
     def reset(self, session_id): return self.module.reset(session_id)
 
 
-def create_engines(mode: str = "fake"):
+def create_engines(mode, model_path):
     if mode == "fake":
         return FakeCVEngine(), FakeAIEngine()
-    if mode != "real":
-        raise ValueError("engine mode must be fake or real")
-    try:
-        cv_module = importlib.import_module("cv_engine")
-        ai_module = importlib.import_module("ai_engine")
-        for name in ("frames", "process"):
-            if not callable(getattr(cv_module, name, None)):
-                raise ImportError(f"cv_engine.{name} is not implemented")
-        for name in ("analyze", "reset"):
-            if not callable(getattr(ai_module, name, None)):
-                raise ImportError(f"ai_engine.{name} is not implemented")
-    except ImportError as exc:
-        raise RuntimeError("real engines are unavailable; implement the module APIs in the project READMEs first") from exc
-    return CVLibraryAdapter(cv_module), AILibraryAdapter(ai_module)
+    if mode not in {"cv", "real"}:
+        raise ValueError("Expected cv, real or fake engine mode")
 
+    from cv_engine.pipeline import CVPipeline
+    cv = CVPipeline(model_path)
+    if mode == "cv":
+        return cv, DisabledAI()
+
+    module = importlib.import_module("ai_engine")
+    if not all(callable(getattr(module, name, None)) for name in ("analyze", "reset")):
+        raise RuntimeError("AI engine unavailable. Use FROSTSIGHT_ENGINE_MODE=cv")
+    return cv, AILibraryAdapter(module)

@@ -28,7 +28,11 @@ def test_valid_upload_returns_opaque_id(tmp_path):
     assert response.json()["video_id"].startswith("V_")
 
 
-def test_websocket_gets_frame_and_stop_is_idempotently_reported():
+def test_websocket_gets_frame_and_stop_is_idempotently_reported(monkeypatch):
+    from app.main import pipeline
+    from app.engines import FakeCVEngine, FakeAIEngine
+    monkeypatch.setattr(pipeline, "cv", FakeCVEngine())
+    monkeypatch.setattr(pipeline, "ai", FakeAIEngine())
     with TestClient(app) as client:
         with client.websocket_connect("/ws/metrics") as socket:
             started = client.post("/api/camera/start", json={"camera_id": "CAM_01", "mode": "auto"})

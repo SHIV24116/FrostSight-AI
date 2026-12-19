@@ -3,13 +3,16 @@ from pathlib import Path
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
+BACKEND = Path(__file__).resolve().parents[1]
+
+
 class Settings(BaseSettings):
     app_name: str = "FrostSight API"
     environment: str = "local"
     api_prefix: str = "/api"
     cors_origins: str = "http://localhost:5173,http://localhost:3000"
-    upload_dir: Path = Path(".frostsight/uploads")
-    event_dir: Path = Path(".frostsight/events")
+    upload_dir: Path = BACKEND / Path(".frostsight/uploads")
+    event_dir: Path = BACKEND / Path(".frostsight/events")
     max_upload_bytes: int = 500 * 1024 * 1024
     live_queue_size: int = 3
     default_location: str = "Main Campus Gate"
@@ -17,14 +20,15 @@ class Settings(BaseSettings):
     s3_bucket: str | None = None
     dynamodb_table: str | None = None
     sns_topic_arn: str | None = None
-    engine_mode: str = "fake"
+    engine_mode: str = "cv"
+    model_path: Path = BACKEND.parent / "cv_engine/models/fog_v2.joblib"
     camera_stride: int = 3
     default_camera_index: int = 0
     frame_width: int = 640
     frame_height: int = 360
     event_cooldown_seconds: int = 60
 
-    model_config = SettingsConfigDict(env_file=".env", env_prefix="FROSTSIGHT_", extra="ignore")
+    model_config = SettingsConfigDict(env_file=BACKEND / ".env", env_prefix="FROSTSIGHT_", extra="ignore")
 
     @property
     def allowed_origins(self) -> list[str]:
