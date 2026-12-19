@@ -11,3 +11,24 @@ Read the [team plan](../README.md) and [v1 interfaces](../contracts/README.md) f
 - [tests](tests/README.md) — Check empty history, loading, failed upload, offline camera, reconnect, expired image links and unknown visibility.
 
 Before integration, document your setup, dependency versions, test command and a sample result here. Keep module-specific dependencies in this folder.
+
+## Running the dashboard
+
+From the frontend directory, use Node 22.12+ and run the following commands.
+
+```sh
+npm ci
+npm run dev
+```
+
+Open the URL Vite prints. In Overview, drag the divider or use the arrow keys. Choose Open monitor to keep the selected camera. Try CLAHE and Dark Channel Prior on CAM 01. Dense fog uses conservative processing. Event History exports all filtered rows across pages.
+
+Demo mode uses local stills processed by the CV engine. Camera names, events, counts and trends are simulated. See [image credits](public/demo/credits.txt).
+
+## Connecting FastAPI
+
+Choose API mode in Settings. In development Vite forwards /api and /ws to http://127.0.0.1:8000 by default. Set FROSTSIGHT_BACKEND_URL before starting Vite to change it. For deployment, proxy both paths on the same origin or set VITE_API_ORIGIN at build time and enable cross-origin requests on the backend. Serve index.html for client routes.
+
+Live streams, upload, session controls and real notifications depend on the [backend contract](../contracts/README.md). Validate those flows against FastAPI before the live demo. Use matched frames for detection overlays.
+
+Run `node --test tests/data.test.js` for data checks and `npm run build` to produce dist/.

@@ -1,0 +1,25 @@
+FrostSight example images. Cropped, resized and processed with CLAHE or DCP. Each image and its derivatives retain the licence linked below. Camera names, events and detection data are fictional.
+
+CAM_01 | File:Road in Xi'an in the fog, June 2014.jpg by Sunnya343
+https://commons.wikimedia.org/wiki/File:Road_in_Xi%27an_in_the_fog,_June_2014.jpg
+CC BY-SA 4.0 https://creativecommons.org/licenses/by-sa/4.0
+
+CAM_02 | File:2014-04-05 07 35 06 Fog on 12th Street at Silver Street in Elko, Nevada.JPG by Famartin
+https://commons.wikimedia.org/wiki/File:2014-04-05_07_35_06_Fog_on_12th_Street_at_Silver_Street_in_Elko,_Nevada.JPG
+CC BY-SA 3.0 https://creativecommons.org/licenses/by-sa/3.0
+
+CAM_03 | File:A40 in Fog - geograph.org.uk - 1048052.jpg by Harvey Robinson
+https://commons.wikimedia.org/wiki/File:A40_in_Fog_-_geograph.org.uk_-_1048052.jpg
+CC BY-SA 2.0 https://creativecommons.org/licenses/by-sa/2.0
+
+CAM_04 | File:Rural dirt road and trees in the fog in Texas.jpg by Matthew T Rader
+https://commons.wikimedia.org/wiki/File:Rural_dirt_road_and_trees_in_the_fog_in_Texas.jpg
+CC BY-SA 4.0 https://creativecommons.org/licenses/by-sa/4.0
+
+CAM_05 | File:DFC 6349 A roadside view in Map Ta Phut Rayong Thailand featuring a parked airplane fuselage beside a gas station and busy street traffic under a clear sky.jpg by PattayaPatrol
+https://commons.wikimedia.org/wiki/File:DFC_6349_A_roadside_view_in_Map_Ta_Phut_Rayong_Thailand_featuring_a_parked_airplane_fuselage_beside_a_gas_station_and_busy_street_traffic_under_a_clear_sky.jpg
+CC BY-SA 4.0 https://creativecommons.org/licenses/by-sa/4.0
+
+CAM_06 | File:2014-04-05 07 35 18 Fog on 12th Street in Elko, Nevada.JPG by Famartin
+https://commons.wikimedia.org/wiki/File:2014-04-05_07_35_18_Fog_on_12th_Street_in_Elko,_Nevada.JPG
+CC BY-SA 3.0 https://creativecommons.org/licenses/by-sa/3.0
