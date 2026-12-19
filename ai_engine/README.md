@@ -1,13 +1,55 @@
 # Member 2 · AI Engine
 
-Supply detection evidence to Member 3. Start with hand-defined boxes from the shared example and replay five steps without a model or CV code.
+Supply detection evidence to Member 3. `ai_engine.analyze(session_id, frame_id, original, enhanced, fog_level)` returns `objects` and the four count fields from [frame.json](../contracts/frame.json). `ai_engine.reset(session_id)` releases tracking state. Both images are read-only uint8 BGR arrays; the engine never mutates them or returns pixels.
 
-Read the [team plan](../README.md) and [v1 interfaces](../contracts/README.md) first. Work through these folders in order and add tests as you go.
+Read the [team plan](../README.md) and [v1 interfaces](../contracts/README.md) first.
 
-- [detection](detection/README.md) — Plan detector.py.
-- [matching](matching/README.md) — Plan matching.py.
-- [tracking](tracking/README.md) — Plan tracking.py.
-- [uncertainty](uncertainty/README.md) — Plan evidence.py.
-- [tests](tests/README.md) — Test overlapping cars competing for one box, different classes, original-only loss, empty frames and unknown visibility.
+## Modules
 
-Before integration, document your setup, dependency versions, test command and a sample result here. Keep module-specific dependencies in this folder.
+- [detection](detection/detector.py) — YOLOv8n on both views, identical settings, letterbox undone and boxes clipped to source pixels. COCO IDs 0, 1, 2, 3, 5, 7 only.
+- [matching](matching/matching.py) — same-class greedy IoU matching above 0.5; ties break by input index; each box used once.
+- [tracking](tracking/tracker.py) — ByteTrack per session on enhanced frames. Persistence needs four of the last five processed frames and always the current frame.
+- [uncertainty](uncertainty/evidence.py) — statuses and counts. `unknown` overrides every row with `insufficient_visibility`.
+- [tests](tests/README.md) — matching, evidence, tracking, detection geometry and the public API.
+
+## Setup
+
+The engine needs Ultralytics and torch, which the backend environment does not, so it keeps its own virtual environment inside this folder.
+
+```bash
+python3.12 -m venv ai_engine/.venv
+ai_engine/.venv/bin/pip install -r ai_engine/requirements.txt
+```
+
+Tested with Python 3.12.16, ultralytics 8.4.250, torch 2.16.0, opencv-python 5.1.0.95, numpy 2.5.5 and lap 0.5.14. Weights download to `ai_engine/models/yolov8n.pt` on first detection (about 6 MB); set `FROSTSIGHT_AI_MODEL` to use another file. `.venv/` and weights stay out of Git.
+
+To run the backend with this engine, install `ai_engine/requirements.txt` into the backend environment and set `FROSTSIGHT_ENGINE_MODE=real`.
+
+## Test command
+
+From the repository root:
+
+```bash
+ai_engine/.venv/bin/python -m pytest ai_engine/tests
+```
+
+The suite stubs the detector for deterministic contract checks; the real model is exercised by a smoke run below.
+
+## Sample result
+
+Four people in the Ultralytics `bus.jpg` scene resized to 640×360, through `analyze` with identical original and enhanced frames and `fog_level="clear"`:
+
+```json
+{
+  "objects": [
+    {"label": "person", "track_id": 1, "original": {"box": [42, 122, 175, 300], "confidence": 0.81},
+     "enhanced": {"box": [42, 122, 175, 300], "confidence": 0.81}, "status": "consistent"}
+  ],
+  "original_objects": 4,
+  "enhanced_objects": 4,
+  "consistent_objects": 4,
+  "unverified_objects": 0
+}
+```
+
+First detection pays the one-time model load (about 4 s here); later frames take about 0.15 s for both views on this machine. Warm the model with `ai_engine.warmup()` before a live session if the first frame must not stall.
