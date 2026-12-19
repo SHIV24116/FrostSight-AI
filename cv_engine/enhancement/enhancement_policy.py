@@ -4,7 +4,7 @@ import numpy as np
 
 from cv_engine.config import AUTO_POLICY, FRAME_SIZE
 from cv_engine.enhancement.clahe import apply_clahe
-from cv_engine.enhancement.dark_channel import apply_dcp
+from cv_engine.enhancement.dark_channel import VideoDCP, apply_dcp
 from cv_engine.enhancement.gamma_correction import apply_gamma
 
 
@@ -22,10 +22,19 @@ def select_method(fog_level: str, mode: str = "auto") -> tuple[str, str | None]:
 
 
 def apply_enhancement(
-    frame: np.ndarray, fog_level: str, mode: str = "auto", *, gamma: float = 1.0
+    frame: np.ndarray,
+    fog_level: str,
+    mode: str = "auto",
+    *,
+    gamma: float = 1.0,
+    video_dcp: VideoDCP | None = None,
 ) -> dict[str, np.ndarray | str | None]:
-    """Return a separate image and its metadata. Gamma applies only after CLAHE."""
+    """Pass one VideoDCP per stream for adaptive dehazing. Omit for stateless DCP."""
     method, warning = select_method(fog_level, mode)
+
+    # Do not smooth across gaps where DCP was bypassed.
+    if video_dcp is not None and method in ("none", "clahe"):
+        video_dcp.reset()
 
     if method == "none":
         # Bypass still needs the same input checks as the enhancement functions.
@@ -40,7 +49,8 @@ def apply_enhancement(
         if gamma != 1.0:
             enhanced = apply_gamma(enhanced, gamma)
     elif method in ("dcp", "dcp_conservative"):
-        enhanced = apply_dcp(frame, conservative=method == "dcp_conservative")
+        dehaze = video_dcp.apply if video_dcp is not None else apply_dcp
+        enhanced = dehaze(frame, conservative=method == "dcp_conservative")
     else:
         raise ValueError(f"Unsupported method in AUTO_POLICY: {method!r}")
 
