@@ -1,0 +1,117 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: FrostSight private event snapshots, metadata ingestion, history index, and high severity email.
+Parameters:
+  BucketName:
+    Type: String
+    Description: Globally unique S3 bucket name for private event snapshots.
+  ArtifactBucket:
+    Type: String
+    Description: S3 bucket containing the packaged Lambda deployment artifact.
+  NotificationEmail:
+    Type: String
+Resources:
+  EventBucket:
+    Type: AWS::S3::Bucket
+    DependsOn: AllowBucketInvoke
+    Properties:
+      BucketName: !Ref BucketName
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        IgnorePublicAcls: true
+        BlockPublicPolicy: true
+        RestrictPublicBuckets: true
+      NotificationConfiguration:
+        LambdaConfigurations:
+          - Event: s3:ObjectCreated:Put
+            Function: !GetAtt EventIngest.Arn
+            Filter:
+              S3Key:
+                Rules:
+                  - Name: prefix
+                    Value: events/
+                  - Name: suffix
+                    Value: metadata.json
+  EventTopic:
+    Type: AWS::SNS::Topic
+    Properties:
+      KmsMasterKeyId: alias/aws/sns
+  EmailSubscription:
+    Type: AWS::SNS::Subscription
+    Properties:
+      Protocol: email
+      Endpoint: !Ref NotificationEmail
+      TopicArn: !Ref EventTopic
+  EventTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: event_id
+          AttributeType: S
+        - AttributeName: camera_time
+          AttributeType: S
+        - AttributeName: camera_id
+          AttributeType: S
+      KeySchema:
+        - AttributeName: event_id
+          KeyType: HASH
+      GlobalSecondaryIndexes:
+        - IndexName: camera-time-index
+          KeySchema:
+            - AttributeName: camera_id
+              KeyType: HASH
+            - AttributeName: camera_time
+              KeyType: RANGE
+          Projection:
+            ProjectionType: ALL
+  EventIngestRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal: { Service: lambda.amazonaws.com }
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: ingest-event-metadata
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: [s3:GetObject]
+                Resource: !Sub 'arn:${AWS::Partition}:s3:::${BucketName}/events/*/metadata.json'
+              - Effect: Allow
+                Action: [dynamodb:PutItem, dynamodb:UpdateItem]
+                Resource: !GetAtt EventTable.Arn
+              - Effect: Allow
+                Action: [sns:Publish]
+                Resource: !Ref EventTopic
+              - Effect: Allow
+                Action: [logs:CreateLogGroup, logs:CreateLogStream, logs:PutLogEvents]
+                Resource: '*'
+  EventIngest:
+    Type: AWS::Lambda::Function
+    Properties:
+      Runtime: python3.12
+      Handler: ingest.handler
+      Role: !GetAtt EventIngestRole.Arn
+      Timeout: 30
+      Code:
+        S3Bucket: !Ref ArtifactBucket
+        S3Key: frostsight/backend-aws.zip
+      Environment:
+        Variables:
+          EVENT_TABLE: !Ref EventTable
+          SNS_TOPIC_ARN: !Ref EventTopic
+  AllowBucketInvoke:
+    Type: AWS::Lambda::Permission
+    Properties:
+      Action: lambda:InvokeFunction
+      FunctionName: !Ref EventIngest
+      Principal: s3.amazonaws.com
+      SourceArn: !Sub 'arn:${AWS::Partition}:s3:::${BucketName}'
+Outputs:
+  BucketName: { Value: !Ref EventBucket }
+  TableName: { Value: !Ref EventTable }
+  TopicArn: { Value: !Ref EventTopic }

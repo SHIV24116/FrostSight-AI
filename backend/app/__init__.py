@@ -1,0 +1,2 @@
+"""FrostSight backend application package."""
+
