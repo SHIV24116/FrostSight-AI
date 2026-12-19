@@ -90,7 +90,8 @@ export default function Comparison({
     setBroken(false);
     setErr("");
   }, [frame?.original_url, frame?.enhanced_url, stream]);
-  if (!frame || (frame.state && frame.state !== "running"))
+  if (frame?.ended) stream = false;
+  if (!frame || (frame.state && frame.state !== "running" && !frame.ended))
     return (
       <Empty>
         {frame?.message || "Start a camera session to preview footage."}

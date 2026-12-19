@@ -45,6 +45,8 @@ export function asset(url) {
   return url.startsWith("/") ? origin + url : url;
 }
 export const errorText = (e) =>
+  e.response?.data?.detail?.message ||
+  e.response?.data?.detail?.[0]?.msg ||
   e.response?.data?.message ||
   e.response?.data?.detail?.toString() ||
   e.message ||

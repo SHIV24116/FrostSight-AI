@@ -47,7 +47,7 @@ export default function Overview({ m, show }) {
     [Camera, "Active cameras", m.cameras.length, "cyan"],
     [CloudFog, "Dense fog", s.dense, "amber"],
     [TriangleAlert, "Active alerts", s.alerts, "high"],
-    [ScanLine, "Detection consistency", s.consistency, "low"],
+    m.cvOnly ? [ScanLine, "Processing FPS", m.cameras[0]?.fps ?? "—", "low"] : [ScanLine, "Detection consistency", s.consistency, "low"],
   ];
   return (
     <>

@@ -9,7 +9,7 @@ function Controls({ m, mode, setMode }) {
   const [busy, setBusy] = useState(false),
     [error, setError] = useState(""),
     [file, setFile] = useState(null);
-  const running = m.active?.state === "running";
+  const running = ["running", "starting"].includes(m.active?.state);
   async function run() {
     setBusy(true);
     setError("");
@@ -67,7 +67,7 @@ function Controls({ m, mode, setMode }) {
       {!m.demo && (
         <button
           className="btn primary"
-          disabled={busy || (!running && !m.camera.trim())}
+          disabled={busy || !!m.problem || !m.active || (!running && !m.camera.trim())}
           onClick={run}
         >
           {running ? <Square /> : <Play />}
@@ -142,6 +142,9 @@ export default function LiveMonitoring({ m }) {
     <>
       <section className="card">
         <Controls m={m} mode={mode} setMode={setMode} />
+        {m.cvOnly && (
+          <div className="note"><Info />CV only · Fog classification and enhancement are active. AI object detection is unavailable.</div>
+        )}
         {m.demo && (
           <div className="note">
             <Info />
@@ -149,6 +152,7 @@ export default function LiveMonitoring({ m }) {
             moderate fog. Switch to API mode to upload video.
           </div>
         )}
+        {m.active?.ended && <p className="note">Session ended · Last processed frame</p>}
         <Comparison
           key={m.camera + id}
           frame={frame}
@@ -163,12 +167,12 @@ export default function LiveMonitoring({ m }) {
             </button>
             {freeze
               ? "Paused on frame " + freeze.frame_id
-              : "Preview streams may drift. Pause to inspect matched detections."}
+              : "Pause to compare both views of the same frame."}
           </div>
         )}
         {err && <p role="alert">{err}</p>}
       </section>
-      {running && (
+      {(running || frame?.ended) && (
         <section className="card">
           <div className="row">
             <h2>Frame metrics</h2>
@@ -180,10 +184,12 @@ export default function LiveMonitoring({ m }) {
             {Object.entries({
               Method: methods[frame.method],
               FPS: frame.fps,
+              ...(m.cvOnly ? { "Source frame": frame.frame_id, "Time (s)": (frame.source_ms / 1000).toFixed(2) } : {
               Original: frame.original_objects,
               Enhanced: frame.enhanced_objects,
               Consistent: frame.consistent_objects,
               Unverified: frame.unverified_objects,
+              }),
             }).map(([name, value]) => (
               <div key={name}>
                 <dt>{name}</dt>

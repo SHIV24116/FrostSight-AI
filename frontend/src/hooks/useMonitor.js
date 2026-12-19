@@ -3,7 +3,8 @@ import * as api from "../services/api";
 import { demoCameras, demoEvents, demoSamples } from "../services/data";
 
 export default function useMonitor() {
-  const [demo, setDemo] = useState(true);
+  const [demo, setDemo] = useState(false);
+  const [engine, setEngine] = useState(null);
   const [camera, setCamera] = useState("CAM_01");
   const [now, setNow] = useState(Date.now);
   const [frame, setFrame] = useState(null);
@@ -34,6 +35,7 @@ export default function useMonitor() {
       if (f.state === "running") {
         if (!f.session_id || !Array.isArray(f.active_alerts) || !f.timestamp)
           return;
+        if (!authoritative && f.session_id === last?.session_id && ["idle","offline"].includes(last.state)) return;
         if (!authoritative && f.session_id !== last?.session_id) {
           poll();
           return;
@@ -59,9 +61,22 @@ export default function useMonitor() {
       busy = true;
       const before = last;
       try {
-        const f = await api.status();
+        const status = await api.status();
         if (gone) return;
-        if (last === before) update(f, true);
+        setEngine(status.engine_mode);
+        if (last === before) {
+          const { frame: current, ...session } = status;
+          const waiting = status.state === "running" && !current;
+          const ended = current && status.state === "idle";
+          const base = ended && "/api/frames/" + encodeURIComponent(session.session_id) + "/" + current.frame_id;
+          update({
+            ...current,
+            ...(ended && {original_url: base + "/original", enhanced_url: base + "/enhanced", ended: true}),
+            ...session,
+            state: waiting ? "starting" : status.state,
+            message: waiting ? "Waiting for the first frame…" : status.message,
+          }, true);
+        }
         if (!disconnect && !retry)
           disconnect = api.subscribe(update, () => {
             disconnect = null;
@@ -83,7 +98,7 @@ export default function useMonitor() {
       }
     }
     poll();
-    const timer = setInterval(poll, 4000);
+    const timer = setInterval(poll, 1500);
     return () => {
       gone = true;
       clearInterval(timer);
@@ -91,14 +106,14 @@ export default function useMonitor() {
       disconnect?.();
     };
   }, [demo, reload]);
-  const id = frame?.camera_id || camera;
+  const alertKey = frame?.active_alerts?.join(",");
   useEffect(() => {
     if (demo) return;
     let gone = false;
     setEvents([]);
     async function read() {
       try {
-        const rows = await api.history(id);
+        const rows = await api.history();
         if (!Array.isArray(rows)) throw Error();
         if (!gone) {
           setEvents(rows);
@@ -114,7 +129,7 @@ export default function useMonitor() {
       gone = true;
       clearInterval(timer);
     };
-  }, [demo, id, reload]);
+  }, [demo, alertKey, frame?.state, reload]);
   const active = demo ? demoCameras.find((c) => c.camera_id === camera) : frame;
   function switchMode() {
     setFrame(null);
@@ -127,6 +142,8 @@ export default function useMonitor() {
   }
   return {
     demo,
+    cvOnly: !demo && engine === "cv",
+    synthetic: !demo && engine === "fake",
     switchMode,
     camera,
     setCamera,

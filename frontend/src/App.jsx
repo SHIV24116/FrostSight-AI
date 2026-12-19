@@ -66,7 +66,7 @@ export default function App() {
           <footer>
             {m.demo
               ? "Demo · Sample imagery and simulated metrics"
-              : "API · One active camera per session"}
+              : m.cvOnly ? "CV only · AI unavailable" : "API · One active camera per session"}
             <a href="/demo/credits.txt" target="_blank" rel="noreferrer">
               Image credits
             </a>
@@ -80,7 +80,7 @@ export default function App() {
             Demo mode uses local road photographs, simulated detections and
             events. API mode connects to your FastAPI backend.
           </p>
-          {!m.demo && m.active?.state === "running" ? (
+          {!m.demo && ["running", "starting"].includes(m.active?.state) ? (
             <p>
               Stop the active session in Live Monitoring before switching
               sources.
@@ -130,7 +130,7 @@ export default function App() {
           <Recent m={m} show={show} close={close} />
         </Modal>
       )}
-      {dialog?.event_id && <Details event={dialog} close={close} />}
+      {dialog?.event_id && <Details event={dialog} close={close} cvOnly={m.cvOnly} />}
     </div>
   );
 }

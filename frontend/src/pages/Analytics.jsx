@@ -207,13 +207,13 @@ export default function Analytics({ m }) {
           <div className="row">
             <h2>Detection consistency</h2>
           </div>
-          <div className="summary">
+          {m.cvOnly ? <Empty>AI detection is unavailable in CV-only mode.</Empty> : <div className="summary">
             <b>{s.consistency}</b>
             <p>
               Share of sampled detections matched across both views. Agreement
               does not establish accuracy.
             </p>
-          </div>
+          </div>}
         </section>
       </div>
     </>

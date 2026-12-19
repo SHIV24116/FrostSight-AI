@@ -56,7 +56,7 @@ export function Recent({ m, show, close }) {
     </section>
   );
 }
-export function Details({ event: e, close }) {
+export function Details({ event: e, close, cvOnly }) {
   return (
     <Modal name={types[e.event_type] || title(e.event_type)} close={close}>
       <p>
@@ -68,9 +68,9 @@ export function Details({ event: e, close }) {
           "Event ID": e.event_id,
           Severity: title(e.severity),
           Notification: title(e.notification_status),
-          Original: e.original_objects,
+          ...(cvOnly ? {} : {Original: e.original_objects,
           Enhanced: e.enhanced_objects,
-          Unverified: e.unverified_objects,
+          Unverified: e.unverified_objects}),
         }).map(([label, value]) => (
           <div key={label}>
             <dt>{label}</dt>

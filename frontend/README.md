@@ -27,7 +27,7 @@ Demo mode uses local stills processed by the CV engine. Camera names, events, co
 
 ## Connecting FastAPI
 
-Choose API mode in Settings. In development Vite forwards /api and /ws to http://127.0.0.1:8000 by default. Set FROSTSIGHT_BACKEND_URL before starting Vite to change it. For deployment, proxy both paths on the same origin or set VITE_API_ORIGIN at build time and enable cross-origin requests on the backend. Serve index.html for client routes.
+API mode is the default. Start FastAPI from the repository root using the [backend instructions](../backend/README.md). The CV only badge indicates that the AI module is disabled. Choose Demo in Settings for offline samples. In development Vite forwards /api and /ws to http://127.0.0.1:8000 by default. Set FROSTSIGHT_BACKEND_URL before starting Vite to change it. For deployment, proxy both paths on the same origin or set VITE_API_ORIGIN at build time and enable cross-origin requests on the backend. Serve index.html for client routes.
 
 Live streams, upload, session controls and real notifications depend on the [backend contract](../contracts/README.md). Validate those flows against FastAPI before the live demo. Use matched frames for detection overlays.
 

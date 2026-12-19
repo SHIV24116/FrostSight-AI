@@ -31,7 +31,7 @@ export default function Navbar({ m, show, open }) {
         </span>
         <button className="mode" onClick={() => show("settings")}>
           <i />
-          {m.demo ? "Demo mode" : m.problem ? "Offline" : "API mode"}
+          {m.demo ? "Demo mode" : m.problem ? "Offline" : m.synthetic ? "Test data" : m.cvOnly ? "CV only" : "API mode"}
           <ChevronDown size={14} />
         </button>
         <button
