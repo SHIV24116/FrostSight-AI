@@ -1,0 +1,155 @@
+import asyncio
+import re
+import uuid
+from fastapi import FastAPI, UploadFile, File, HTTPException, WebSocket, WebSocketDisconnect, Query
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import Response, StreamingResponse
+from .config import get_settings
+from .aws import AwsEventService
+from .engines import create_engines
+from .models import CameraStartRequest, EventItem, SessionRequest, StatusResponse
+from .pipeline import SessionPipeline
+from .store import LocalEventStore, MediaCache
+
+settings = get_settings()
+events, media = LocalEventStore(settings.event_dir), MediaCache()
+aws_events = AwsEventService(settings.s3_bucket, settings.dynamodb_table, settings.sns_topic_arn, settings.aws_region) if settings.s3_bucket and settings.dynamodb_table else None
+cv_engine, ai_engine = create_engines(settings.engine_mode)
+pipeline = SessionPipeline(events, media, settings.default_location, settings.live_queue_size, cv=cv_engine, ai=ai_engine, stride=settings.camera_stride, delivery=aws_events)
+app = FastAPI(title=settings.app_name, version="1.0.0")
+app.add_middleware(CORSMiddleware, allow_origins=settings.allowed_origins, allow_credentials=True, allow_methods=["*"], allow_headers=["*"])
+
+
+@app.get("/health")
+async def health(): return {"status": "ok", "environment": settings.environment}
+
+
+@app.post("/api/upload")
+async def upload(file: UploadFile = File(...)):
+    if not file.filename or not file.filename.lower().endswith((".mp4", ".mov", ".avi", ".mkv", ".webm")):
+        raise HTTPException(400, detail={"code": "invalid_upload", "message": "unsupported video extension"})
+    video_id = f"V_{uuid.uuid4().hex[:10].upper()}"
+    safe_name = re.sub(r"[^A-Za-z0-9_.-]", "_", file.filename).lstrip(".") or "upload.video"
+    path = settings.upload_dir / f"{video_id}_{safe_name}"
+    size = 0
+    with path.open("wb") as out:
+        while chunk := await file.read(1024 * 1024):
+            size += len(chunk)
+            if size > settings.max_upload_bytes:
+                path.unlink(missing_ok=True)
+                raise HTTPException(400, detail={"code": "upload_too_large", "message": "file exceeds configured limit"})
+            out.write(chunk)
+    if size == 0:
+        path.unlink(missing_ok=True)
+        raise HTTPException(400, detail={"code": "invalid_upload", "message": "empty file"})
+    try:
+        import cv2
+        capture = cv2.VideoCapture(str(path))
+        valid = capture.isOpened() and capture.read()[0]
+        capture.release()
+        if not valid: raise ValueError("video contains no decodable frame")
+    except ImportError:
+        path.unlink(missing_ok=True)
+        raise HTTPException(503, detail={"code": "decoder_unavailable", "message": "video validation requires OpenCV"})
+    except Exception:
+        path.unlink(missing_ok=True)
+        raise HTTPException(400, detail={"code": "invalid_upload", "message": "video could not be decoded"})
+    return {"video_id": video_id}
+
+
+@app.post("/api/camera/start")
+async def start(request: CameraStartRequest):
+    source: str | int = settings.default_camera_index
+    if request.video_id:
+        path = settings.resolve_video(request.video_id)
+        if path is None: raise HTTPException(400, detail={"code": "invalid_video_id", "message": "unknown uploaded video"})
+        source = str(path)
+    try: session_id = await pipeline.start(request.camera_id, request.mode, source)
+    except RuntimeError as exc: raise HTTPException(409, detail={"code": "session_conflict", "message": str(exc)})
+    return {"session_id": session_id, "state": "running"}
+
+
+@app.post("/api/camera/stop")
+async def stop(request: SessionRequest):
+    try: await pipeline.stop(request.session_id)
+    except KeyError as exc: raise HTTPException(409, detail={"code": "unknown_session", "message": str(exc)})
+    return {"state": "idle"}
+
+
+@app.get("/api/status", response_model=StatusResponse)
+async def status():
+    state, camera, session, message, frame = pipeline.status()
+    return StatusResponse(state=state, camera_id=camera, session_id=session, message=message, frame=frame)
+
+
+@app.websocket("/ws/metrics")
+async def metrics(socket: WebSocket):
+    await socket.accept(); session = pipeline.session_id; last_frame_id = -1
+    try:
+        while socket.client_state.name == "CONNECTED":
+            if pipeline.session_id != session:
+                session = pipeline.session_id
+                last_frame_id = -1
+            frame = pipeline.frames.get(session or "")
+            if frame and frame.frame_id > last_frame_id:
+                await socket.send_json(frame.model_dump(mode="json"))
+                last_frame_id = frame.frame_id
+            await asyncio.sleep(.1)
+    except (WebSocketDisconnect, asyncio.CancelledError):
+        return
+
+
+@app.get("/api/events")
+async def list_events(camera_id: str | None = Query(default=None)):
+    if aws_events:
+        try:
+            rows = await asyncio.to_thread(aws_events.list_events, camera_id)
+            result = []
+            for row in rows:
+                item = EventItem.model_validate(row)
+                try: item.original_url, item.enhanced_url = await asyncio.to_thread(aws_events.signed_snapshot_urls, item.event_id)
+                except Exception: item.original_url, item.enhanced_url = None, None
+                result.append(item.model_dump(mode="json"))
+            return result
+        except Exception:
+            pass
+    return [event.model_dump(mode="json") for event in events.list(camera_id)]
+
+
+async def _mjpeg(view: str):
+    last_key = None
+    while True:
+        session_id = pipeline.session_id
+        frame = pipeline.frames.get(session_id or "")
+        if frame:
+            key = (frame.session_id, frame.frame_id)
+            data = media.get(frame.session_id, frame.frame_id, view)
+            if data and key != last_key:
+                last_key = key
+                yield b"--frame\r\nContent-Type: image/jpeg\r\n\r\n" + data + b"\r\n"
+        if pipeline.state in {"idle", "offline"} and (not frame or (frame.session_id, frame.frame_id) == last_key): break
+        await asyncio.sleep(.1)
+
+
+@app.get("/api/stream/original")
+async def stream_original(): return StreamingResponse(_mjpeg("original"), media_type="multipart/x-mixed-replace; boundary=frame")
+
+
+@app.get("/api/stream/enhanced")
+async def stream_enhanced(): return StreamingResponse(_mjpeg("enhanced"), media_type="multipart/x-mixed-replace; boundary=frame")
+
+
+@app.get("/api/events/{event_id}/{view}.jpg")
+async def event_snapshot(event_id: str, view: str):
+    data = events.snapshot(event_id, view)
+    if data is None: raise HTTPException(404, detail={"code": "snapshot_unavailable", "message": "event snapshot is unavailable"})
+    return Response(data, media_type="image/jpeg")
+
+
+@app.get("/api/frames/{session_id}/{frame_id}/{view}")
+async def frame_image(session_id: str, frame_id: int, view: str):
+    if view not in {"original", "enhanced"}: raise HTTPException(400, detail={"code": "invalid_view", "message": "view must be original or enhanced"})
+    data = media.get(session_id, frame_id, view)
+    if data is None: raise HTTPException(404, detail={"code": "frame_evicted", "message": "frame is no longer in the bounded cache"})
+    return Response(data, media_type="image/jpeg")
+
