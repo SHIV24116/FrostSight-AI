@@ -186,14 +186,18 @@ repository.
 
 ## Render deployment (backend + frontend, no AWS)
 
-Use the repository root as the build context and set the Render Web Service
-runtime to **Docker** with Dockerfile path `./Dockerfile.render`. This
-multi-stage image builds the frontend and serves it from the FastAPI process,
-so `/api` and `/ws` use the same origin. It has no AWS credentials or AWS
-resource configuration; events and uploads use the local store.
+The root `render.yaml` configures a Render Blueprint to build
+`./Dockerfile.render` using the repository root as context, run the web service
+on the free plan, and select CV-only mode. In Render, choose **New → Blueprint
+Instance**, connect the repository, and apply the Blueprint. The multi-stage
+image builds the frontend and serves it from FastAPI, so `/api` and `/ws` use
+the same origin. It has no AWS credentials or AWS resource configuration;
+events and uploads use the local store.
 
-The image defaults to `FROSTSIGHT_ENGINE_MODE=cv`, which does not require the
-YOLO weights. For persistence, attach a Render disk at `/var/data` and set
+The Render image uses `backend/requirements-render.txt` and defaults to
+`FROSTSIGHT_ENGINE_MODE=cv`, so it excludes PyTorch/Ultralytics and does not
+require YOLO weights. Object detections are disabled in this mode. For
+persistence, attach a paid Render disk at `/var/data` and set
 `FROSTSIGHT_UPLOAD_DIR=/var/data/uploads` and
 `FROSTSIGHT_EVENT_DIR=/var/data/events`. Without a disk, Render's local
 filesystem is ephemeral. To use real AI detection, set
