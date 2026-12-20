@@ -1,39 +1,105 @@
-# FrostSight AI | Amazon Winter Hack
+# FrostSight AI
 
-**Planning only.** The first demo follows one campus gate camera or road recording from fog assessment to an operator reviewing a stored alert. Always preserve the original view and flag uncertain evidence.
+**A second view of foggy roads, with the original always available for comparison.**
 
-## Choose your folder
+*Amazon Winter Hack · Computer vision, object detection and event monitoring*
 
-| Member | Workspace | First handoff |
-|---|---|---|
-| 1 | [Computer Vision](cv_engine/README.md) | A timestamped original and enhanced frame pair with fog level |
-| 2 | [AI Engine](ai_engine/README.md) | Matched and unmatched objects with evidence status |
-| 3 | [Backend and AWS](backend/README.md) | A working API using sample results and a timed event replay |
-| 4 | [Frontend](frontend/README.md) | Overview, Live and History using sample data |
+A camera operator sees a pedestrian-shaped outline after enhancing a foggy road video. Was it visible in the original? Did it persist across frames? FrostSight puts both views side by side, matches detections and keeps uncertain candidates available for human review.
 
-## How the pieces fit
+[Run locally](#run-locally) · [Try the demo](#try-the-demo) · [AWS integration](#where-aws-fits) · [Evaluation](#evaluation-and-limits)
 
-1. React asks FastAPI to open a webcam or uploaded clip.
-2. FastAPI calls the CV engine for a frame pair, then passes that same pair to the AI engine. Both engines are local Python libraries. Neither imports the other.
-3. FastAPI sends video and metrics to React. Only qualifying events go to S3. Lambda records them in DynamoDB and requests SNS email for high severity.
-4. React retrieves history through FastAPI. The operator can inspect both snapshots.
+## What the operator sees
 
-Read [the shared interfaces](contracts/README.md) together. Use [one example frame](contracts/frame.json) and [its event](contracts/event.json) as common test inputs. All sample values are fictional. The examples contain metadata only.
+- **Live Monitoring** pairs original and enhanced images from the same source frame. Switch between a slider and side-by-side views, pause a pair, or inspect detection confidence and track IDs.
+- **Overview** shows the current fog label, pending and active alerts, session agreement and recent events. The dashboard also reports when the image is too dark to assess.
+- **Event History** opens the two snapshots behind an alert and exports filtered records as CSV.
+- **Analytics** plots visibility, object counts, processing speed and agreement over video time. It compares up to ten completed sessions observed in the current tab.
 
-## Working together
+## Architecture
 
-- Use one repository and short branches such as cv/capture, ai/matching, backend/events and frontend/live. Each person edits their own folder. Keep clips, datasets, model weights, credentials and generated files out of commits.
-- For changes to a shared field, unit, route or threshold, propose the change in contracts first. Include updated examples and get review from affected producers and consumers. Keep the old form working until both ends switch. Member 3 coordinates merges of shared files.
-- At each check-in share one output, one failing case and any interface changes. Integrate small changes daily. Review another member's result against the same example.
+![Local video processing, FastAPI and React, with an optional S3, Lambda, DynamoDB and SNS event path](docs/architecture.svg)
 
-## Suggested two-week checkpoints
+[Full-resolution diagram for presentations](docs/architecture.png) · [Frame and event contracts](contracts/README.md)
 
-| Days | Joint acceptance check |
-|---|---|
-| 1–3 | All four can explain the sample. CV shows a paired clip, AI matches synthetic boxes, backend serves sample data and React renders it independently. |
-| 4–6 | Connect CV to FastAPI and React. Compare clear bypass, CLAHE and DCP. AI runs on the same clip separately. Test cloud ingestion with a synthetic event. |
-| 7–9 | Replace fake detections with real results. Check frame IDs, box alignment, persistence and FPS together. |
-| 10–12 | Replay dense fog for 10 seconds, continue through cooldown, then show 30 clear seconds. Verify one low-visibility event, one recovery, paired images, history and a high-severity email in the test setup. |
-| 13–14 | Test blocked footage, cloud failure and restart. Record measured results including regressions. Rehearse local React and FastAPI with real AWS events. |
+| Module | Responsibility |
+| --- | --- |
+| [Computer vision](cv_engine/pipeline.py) | Sample frames, estimate fog with a Random Forest and select an enhancement strategy. |
+| [AI engine](ai_engine/__init__.py) | Run YOLOv8n on usable views, match same-class boxes and track enhanced detections with ByteTrack. |
+| [Backend and AWS](backend/app/pipeline.py) | Coordinate one session, evaluate alerts, store paired evidence and optionally deliver events to AWS. |
+| [Frontend](frontend/src/App.jsx) | Render a React dashboard using FastAPI image endpoints, WebSocket metrics and REST history. |
 
-Prioritize one working camera and three pages. Public Amplify deployment needs a reachable HTTPS backend and secure WebSocket or a clearly labelled recorded demo. Add API Gateway, detailed analytics, RTSP and Bedrock summaries after the core demo.
+### How decisions are made
+
+| Visibility estimate | Automatic processing |
+| --- | --- |
+| Clear | Preserve the original |
+| Light fog | Improve local contrast with CLAHE |
+| Moderate fog | Apply Dark Channel Prior dehazing |
+| Dense fog | Use conservative dehazing and flag limited visibility |
+| Unknown | Preserve the frame, report the quality issue and skip object detection |
+
+The detector looks for people, bicycles, motorcycles, cars, buses and trucks. Weak candidates can move to the purple review layer. They remain inspectable and are excluded from the displayed detection totals. **Agreement** is the share of counted objects matched across both views. Two views can agree on a mistake.
+
+The [alert rules](backend/app/events.py) use source time. Ten continuous seconds of dense fog trigger a low-visibility event. A separate rule looks for a sustained near-black blank signal before reporting possible obstruction. Each upload has an independent cooldown. A live camera retains its cooldown across reconnects.
+
+## Run locally
+
+The integrated demo was tested on Windows with Python 3.15 and Node.js 24. Use a trusted checkout and trusted model files. The local workflow needs no AWS credentials.
+
+**Terminal 1 · FastAPI** — start at the repository root in PowerShell.
+
+```powershell
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r backend/requirements-dev.txt
+.\.venv\Scripts\python.exe -m uvicorn app.main:app --app-dir backend --host 127.0.0.1 --port 8000
+```
+
+The [fog model](cv_engine/models/fog_v2.joblib) is included. The YOLOv8n weights are excluded from Git. Allow internet access on first startup or set `FROSTSIGHT_AI_MODEL` to an absolute path to trusted local `yolov8n.pt` weights before launching FastAPI. For visibility processing alone, set `$env:FROSTSIGHT_ENGINE_MODE = "cv"` before startup.
+
+**Terminal 2 · React** — start at the repository root.
+
+```powershell
+cd frontend
+npm ci
+npm run dev
+```
+
+Open the local URL printed by Vite. The development proxy forwards API and WebSocket traffic to port 8000. Check [API status](http://127.0.0.1:8000/api/status) for `engine_mode` set to `real` and `state` set to `idle` before your first upload.
+
+## Try the demo
+
+1. Open **Live Monitoring → Choose video**. Select a road clip you have permission to use, keep **Auto enhancement** and click **Upload and start**. Leave adaptive sampling off for repeatable comparisons.
+2. Switch to side-by-side view. Turn on **Show review candidates** and pause a frame to compare the same object across views. Pausing the display leaves processing running.
+3. Open **Overview**. Watch the source timestamp, agreement and alert timer. A brief fog change may clear before an alert fires.
+4. Open a recorded event to compare its snapshots. Stop the session before switching sources.
+
+For a UI walkthrough without footage, select **Demo mode** in Settings. It uses illustrative stills and simulated data. See [image credits and licenses](frontend/public/demo/credits.txt).
+
+## Where AWS fits
+
+**The local pipeline works independently. The AWS delivery path has automated tests with mocked clients. Live deployment and email delivery remain unverified.**
+
+For each qualifying event, FastAPI saves two JPEGs and metadata locally. With cloud delivery configured, the [AWS adapter](backend/app/aws.py) writes the two snapshots to private **Amazon S3**, then writes `metadata.json`. The full recording stays on the backend.
+
+The metadata upload triggers [AWS Lambda](backend/aws/ingest.py). It validates the record, uses the event ID to handle retries in **Amazon DynamoDB**, and requests email through **Amazon SNS** for high-severity events. The API can retrieve cloud history and generate temporary snapshot links. Successful SNS publication alone does not confirm inbox delivery.
+
+The [CloudFormation template](backend/aws/template.yaml) describes these resources. Before live use, review the IAM policies. The Lambda duplicate-event path needs `dynamodb:GetItem`, which the current template omits. The API needs scoped S3 write and snapshot read access plus DynamoDB scan and camera-index query access. Confirm the SNS subscription before testing. No cloud deployment is required for the local quick start.
+
+## Evaluation and limits
+
+- **Six road clips, 2,365 sampled frames per pass.** With a fixed stride of three, the optimized replay preserved counted detection boxes and fog labels on every compared frame. This is a regression check, not an accuracy benchmark.
+- **A challenging night clip** produced 412 unknown frames out of 425. The quality check identified underexposure and avoided the previous obstruction alert. Detection pauses on these frames, so zero boxes do not establish an empty road.
+- **Performance varies** with hardware, decoding and the selected enhancement. The visibility index is a relative model estimate from 0 to 100. It does not measure distance in metres.
+- The footage lacks complete ground-truth annotations. This prototype supports operator review and should not guide driving or other safety-critical decisions.
+
+### Verification
+
+Run from the repository root after installing dependencies. The real-model smoke test requires the weights described above.
+
+```powershell
+.\.venv\Scripts\python.exe -m pytest backend/tests ai_engine/tests -q
+node --test frontend/tests/*.test.js
+npm --prefix frontend run build
+```
+
+See the [training workflow](cv_engine/training/README.md) for grouped evaluation and optional calibration. Keep private footage, snapshots, credentials and local environment files out of the public repository.
