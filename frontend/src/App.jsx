@@ -10,8 +10,8 @@ import EventHistory from "./pages/EventHistory";
 import Analytics from "./pages/Analytics";
 import useMonitor from "./hooks/useMonitor";
 
-export default function App() {
-  const m = useMonitor();
+export default function App({ demoOnly = false }) {
+  const m = useMonitor(demoOnly);
   const [open, setOpen] = useState(false),
     [small, setSmall] = useState(false),
     [dialog, show] = useState(null);
@@ -81,9 +81,9 @@ export default function App() {
           <h3>Data source</h3>
           <p>
             Demo mode uses local road photographs, simulated detections and
-            events. API mode connects to your FastAPI backend.
+            events. {demoOnly ? "Video processing is available in the local app." : "API mode connects to your FastAPI backend."}
           </p>
-          {!m.demo && ["running", "starting"].includes(m.active?.state) ? (
+          {demoOnly ? null : !m.demo && ["running", "starting"].includes(m.active?.state) ? (
             <p>
               Stop the active session in Live Monitoring before switching
               sources.
@@ -108,11 +108,11 @@ export default function App() {
             Drag the vertical handle or use the arrow keys. Choose side by side
             to see both images in full.
           </p>
-          <h3>Monitor a camera</h3>
+          <h3>{demoOnly ? "Explore the demo" : "Monitor a camera"}</h3>
           <p>
-            In Settings, switch to API mode. In Live Monitoring, enter a
-            configured camera ID or choose a video. Pause to compare matched
-            frames and save a snapshot.
+            {demoOnly
+              ? "Open Live Monitoring to switch between sample cameras and enhancement methods."
+              : "In Settings, switch to API mode. In Live Monitoring, enter a configured camera ID or choose a video. Pause to compare matched frames and save a snapshot."}
           </p>
           <h3>Interpret detections</h3>
           <p>

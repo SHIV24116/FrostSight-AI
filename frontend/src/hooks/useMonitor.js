@@ -3,8 +3,8 @@ import { useState, useEffect, useMemo, useCallback } from "react";
 import * as api from "../services/api";
 import { demoCameras, demoEvents, demoSamples } from "../services/data";
 
-export default function useMonitor() {
-  const [demo, setDemo] = useState(false);
+export default function useMonitor(demoOnly = false) {
+  const [demo, setDemo] = useState(demoOnly);
   const [engine, setEngine] = useState(null);
   const [camera, setCamera] = useState("CAM_01");
   const [now, setNow] = useState(Date.now);
@@ -187,6 +187,7 @@ export default function useMonitor() {
   }, [demo, session, alertKey, frame?.state, reload]);
   const active = demo ? demoCameras.find((c) => c.camera_id === camera) : frame;
   function switchMode() {
+    if (demoOnly) return;
     setFrame(null);
     setProblem("");
     setEvents([]);
@@ -197,6 +198,7 @@ export default function useMonitor() {
   }
   return {
     demo,
+    demoOnly,
     aiEnabled: !demo && engine === "real",
     cvOnly: !demo && engine === "cv",
     synthetic: !demo && engine === "fake",

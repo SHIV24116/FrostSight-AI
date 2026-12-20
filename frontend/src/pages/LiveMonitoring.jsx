@@ -131,7 +131,7 @@ export default function LiveMonitoring({ m }) {
           <div className="note">
             <Info />
             Demo stills with simulated counts. Manual modes apply to light and
-            moderate fog. Switch to API mode to upload video.
+            moderate fog. {m.demoOnly ? "Video uploads require the local app." : "Switch to API mode to upload video."}
           </div>
         )}
         {m.active?.ended && (
