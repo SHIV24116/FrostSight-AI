@@ -53,8 +53,8 @@ def _validate(frame: np.ndarray) -> None:
     if not isinstance(frame, np.ndarray) or frame.dtype != np.uint8:
         raise TypeError("Expected a uint8 NumPy array")
     width, height = FRAME_SIZE
-    if frame.shape != (height, width, 3):
-        raise ValueError(f"Expected a BGR frame with shape {(height, width, 3)}")
+    if frame.shape not in ((height, width, 3), (width, height, 3)):
+        raise ValueError(f"Expected a {width}x{height} BGR frame in landscape or portrait")
 
 
 def _restore(image: np.ndarray, light: np.ndarray, conservative: bool) -> np.ndarray:
@@ -66,7 +66,9 @@ def _restore(image: np.ndarray, light: np.ndarray, conservative: bool) -> np.nda
     transmission = _refine_transmission(image, raw)
 
     restored = cv2.merge([(plane - a) / transmission + a for plane, a in zip(planes, light)])
-    return np.rint(np.clip(restored, 0.0, 1.0) * 255.0).astype(np.uint8)
+    np.clip(restored, 0.0, 1.0, out=restored)
+    restored *= 255.0
+    return np.rint(restored, out=restored).astype(np.uint8)
 
 
 def apply_dcp(frame: np.ndarray, *, conservative: bool = False) -> np.ndarray:
@@ -78,15 +80,17 @@ def apply_dcp(frame: np.ndarray, *, conservative: bool = False) -> np.ndarray:
 
 def _sky_weight(gray: np.ndarray) -> np.ndarray:
     """Estimate bright, smooth sky connected to the top edge at quarter scale."""
-    small = cv2.resize(gray, (160, 90), interpolation=cv2.INTER_AREA)
+    h, w = gray.shape
+    small = cv2.resize(gray, (w // 4, h // 4), interpolation=cv2.INTER_AREA)
     texture = cv2.absdiff(small, cv2.blur(small, (5, 5)))
     candidates = ((small > 155) & (texture < 6)).astype(np.uint8)
     _, labels = cv2.connectedComponents(candidates)
     top = np.unique(labels[0])
     mask = np.isin(labels, top[top != 0]).astype(np.float32)
     # Fade toward the horizon rather than treating a bright road as sky.
-    mask *= np.clip((45 - np.arange(90)[:, None]) / 15, 0, 1)
-    return cv2.resize(cv2.GaussianBlur(mask, (11, 11), 2), FRAME_SIZE)
+    rows = small.shape[0]
+    mask *= np.clip((rows / 2 - np.arange(rows)[:, None]) / (rows / 6), 0, 1)
+    return cv2.resize(cv2.GaussianBlur(mask, (11, 11), 2), (w, h))
 
 
 class VideoDCP:

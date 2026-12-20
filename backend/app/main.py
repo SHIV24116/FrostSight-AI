@@ -15,12 +15,17 @@ from .store import LocalEventStore, MediaCache
 settings = get_settings()
 events, media = LocalEventStore(settings.event_dir), MediaCache()
 aws_events = AwsEventService(settings.s3_bucket, settings.dynamodb_table, settings.sns_topic_arn, settings.aws_region) if settings.s3_bucket and settings.dynamodb_table else None
-cv_engine, ai_engine = create_engines(settings.engine_mode, settings.model_path)
+cv_engine, ai_engine = create_engines(settings.engine_mode, settings.model_path, settings.ai_model)
 pipeline = SessionPipeline(events, media, settings.default_location, settings.live_queue_size, cv=cv_engine, ai=ai_engine, stride=settings.camera_stride, delivery=aws_events)
+
+
+pipeline.rules.cooldown_ms = settings.event_cooldown_seconds * 1000
 
 
 @asynccontextmanager
 async def lifespan(app):
+    if settings.engine_mode == "real":
+        await asyncio.to_thread(ai_engine.warmup)
     try:
         yield
     finally:
@@ -79,7 +84,7 @@ async def start(request: CameraStartRequest):
         path = settings.resolve_video(request.video_id)
         if path is None: raise HTTPException(400, detail={"code": "invalid_video_id", "message": "unknown uploaded video"})
         source = str(path)
-    try: session_id = await pipeline.start(request.camera_id, request.mode, source)
+    try: session_id = await pipeline.start(request.camera_id, request.mode, source, adaptive=request.adaptive_sampling)
     except RuntimeError as exc: raise HTTPException(409, detail={"code": "session_conflict", "message": str(exc)})
     return {"session_id": session_id, "state": "running"}
 
@@ -97,6 +102,14 @@ async def status():
     return StatusResponse(engine_mode=settings.engine_mode, state=state, camera_id=camera, session_id=session, message=message, frame=frame)
 
 
+@app.get("/api/samples")
+async def samples(session_id: str, after: int = -1):
+    """Backfill frames missed between WebSocket messages, including after reload."""
+    if session_id != pipeline.session_id:
+        return []
+    return [row for row in pipeline.samples if row["frame_id"] > after]
+
+
 @app.websocket("/ws/metrics")
 async def metrics(socket: WebSocket):
     await socket.accept(); session = pipeline.session_id; last_frame_id = -1
@@ -107,7 +120,15 @@ async def metrics(socket: WebSocket):
                 last_frame_id = -1
             frame = pipeline.frames.get(session or "")
             if frame and frame.frame_id > last_frame_id:
-                await socket.send_json(frame.model_dump(mode="json"))
+                payload = frame.model_dump(mode="json")
+                # Deliver skipped samples atomically with the frame that uses them.
+                batch = []
+                for sample in reversed(pipeline.samples):
+                    if sample["frame_id"] <= last_frame_id:
+                        break
+                    batch.append(sample)
+                payload["samples"] = list(reversed(batch))
+                await socket.send_json(payload)
                 last_frame_id = frame.frame_id
             try:
                 message = await asyncio.wait_for(socket.receive(), timeout=.1)
@@ -171,5 +192,6 @@ async def frame_image(session_id: str, frame_id: int, view: str):
     if view not in {"original", "enhanced"}: raise HTTPException(400, detail={"code": "invalid_view", "message": "view must be original or enhanced"})
     data = media.get(session_id, frame_id, view)
     if data is None: raise HTTPException(404, detail={"code": "frame_evicted", "message": "frame is no longer in the bounded cache"})
-    return Response(data, media_type="image/jpeg")
+    # A session/frame/view URL is immutable. Reuse decoded pairs on pause.
+    return Response(data, media_type="image/jpeg", headers={"Cache-Control": "private, max-age=60, immutable"})
 

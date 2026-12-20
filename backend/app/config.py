@@ -15,12 +15,13 @@ class Settings(BaseSettings):
     event_dir: Path = BACKEND / Path(".frostsight/events")
     max_upload_bytes: int = 500 * 1024 * 1024
     live_queue_size: int = 3
-    default_location: str = "Main Campus Gate"
+    default_location: str = "Live camera"
     aws_region: str = "ap-south-1"
     s3_bucket: str | None = None
     dynamodb_table: str | None = None
     sns_topic_arn: str | None = None
-    engine_mode: str = "cv"
+    engine_mode: str = "real"
+    ai_model: Path = BACKEND.parent / "ai_engine/models/yolov8n.pt"
     model_path: Path = BACKEND.parent / "cv_engine/models/fog_v2.joblib"
     camera_stride: int = 3
     default_camera_index: int = 0

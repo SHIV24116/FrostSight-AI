@@ -22,8 +22,8 @@ def apply_gamma(frame: np.ndarray, gamma: float = 1.0) -> np.ndarray:
         raise TypeError("Expected a uint8 NumPy array")
 
     width, height = FRAME_SIZE
-    if frame.shape != (height, width, 3):
-        raise ValueError(f"Expected a BGR frame with shape {(height, width, 3)}")
+    if frame.shape not in ((height, width, 3), (width, height, 3)):
+        raise ValueError(f"Expected a {width}x{height} BGR frame in landscape or portrait")
     if isinstance(gamma, bool) or not isfinite(gamma) or gamma <= 0:
         raise ValueError("Gamma must be a finite positive number")
 

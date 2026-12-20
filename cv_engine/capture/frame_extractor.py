@@ -30,7 +30,7 @@ def _video_time_ms(capture: cv2.VideoCapture, frame_id: int, previous: int) -> i
     raise OSError("Cannot determine an advancing video timestamp.")
 
 
-def frames(source: int | str | Path, stride: int = FRAME_STRIDE) -> Generator[tuple[int, int, np.ndarray], None, None]:
+def frames(source: int | str | Path, stride: int = FRAME_STRIDE, *, portrait_native: bool = False) -> Generator[tuple[int, int, np.ndarray], None, None]:
     """Yield (source frame index, elapsed milliseconds, resized BGR image).
 
     Use contextlib.closing(frames(source)) when stopping before the end.
@@ -61,7 +61,11 @@ def frames(source: int | str | Path, stride: int = FRAME_STRIDE) -> Generator[tu
         frame_id = 0
         source_ms = -1
         while True:
-            ok, image = capture.read()
+            # Advance the decoder without converting discarded 4K frames to BGR.
+            if live or frame_id % stride == 0:
+                ok, image = capture.read()
+            else:
+                ok = capture.grab()
             if not ok:
                 if live:
                     raise OSError(f"Webcam {source} stopped returning frames")
@@ -77,7 +81,10 @@ def frames(source: int | str | Path, stride: int = FRAME_STRIDE) -> Generator[tu
                 else:
                     source_ms = _video_time_ms(capture, frame_id, source_ms)
 
-                original = cv2.resize(image, FRAME_SIZE)
+                # Preserve vertical road geometry for inference. The backend
+                # pads only after detection to keep the public JPEG dimensions.
+                size = FRAME_SIZE[::-1] if portrait_native and image.shape[0] > image.shape[1] else FRAME_SIZE
+                original = cv2.resize(image, size)
                 yield frame_id, source_ms, original
 
             frame_id += 1

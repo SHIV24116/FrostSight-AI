@@ -29,7 +29,8 @@ def test_valid_upload_returns_opaque_id(tmp_path):
 
 
 def test_websocket_gets_frame_and_stop_is_idempotently_reported(monkeypatch):
-    from app.main import pipeline
+    from app.main import pipeline, settings
+    monkeypatch.setattr(settings, "engine_mode", "fake")
     from app.engines import FakeCVEngine, FakeAIEngine
     monkeypatch.setattr(pipeline, "cv", FakeCVEngine())
     monkeypatch.setattr(pipeline, "ai", FakeAIEngine())
@@ -40,6 +41,8 @@ def test_websocket_gets_frame_and_stop_is_idempotently_reported(monkeypatch):
             frame = socket.receive_json()
             assert frame["session_id"] == started.json()["session_id"]
             assert frame["camera_id"] == "CAM_01"
+            assert frame["samples"][-1]["frame_id"] == frame["frame_id"]
+            assert len(frame["samples"]) == frame["totals"]["count"]
             assert frame["objects"]
             stopped = client.post("/api/camera/stop", json={"session_id": frame["session_id"]})
             assert stopped.status_code == 200 and stopped.json()["state"] == "idle"

@@ -64,3 +64,34 @@ def test_recovery_uses_continuous_clear_source_time():
         assert rules.evaluate(sample_frame(frame_id, source_ms, "clear"), "Gate") == []
     restored = rules.evaluate(sample_frame(9, 41_000, "clear"), "Gate")
     assert [event.event_type for event in restored] == ["VISIBILITY_RESTORED"]
+    assert rules.active_alerts("S01") == []
+
+
+def test_upload_cooldown_isolated_live_cooldown_persists():
+    rules = EventRules()
+    def play(session, upload):
+        rules.reset(session, "CAM_01")
+        for i in range(3):
+            frame = sample_frame(i, i * 5000).model_copy(update={
+                "session_id": session, "is_upload": upload})
+            events = rules.evaluate(frame, "road.mp4")
+            if i < 2:
+                assert rules.progress["LOW_VISIBILITY"]["state"] == "pending"
+        return events
+    assert play("live1", False)
+    assert play("upload1", True)
+    assert play("upload2", True)
+    assert not play("live2", False)
+    assert rules.progress["LOW_VISIBILITY"]["state"] == "cooldown"
+
+
+def test_dark_detail_does_not_imply_obstruction():
+    for quality in ["underexposed", "low_contrast", "blank_signal", "overexposed"]:
+        rules = EventRules()
+        for i in range(3):
+            frame = sample_frame(i, i * 5000, "unknown").model_copy(update={"quality": quality})
+            events = rules.evaluate(frame, "road.mp4")
+        assert bool(events) == (quality == "blank_signal")
+        rules.evaluate(sample_frame(3, 11000, "light"), "road.mp4")
+        if events:
+            assert rules.progress["CAMERA_OBSTRUCTION"]["state"] == "resolved"

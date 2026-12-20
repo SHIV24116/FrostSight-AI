@@ -41,8 +41,8 @@ def apply_enhancement(
         if not isinstance(frame, np.ndarray) or frame.dtype != np.uint8:
             raise TypeError("Expected a uint8 NumPy array")
         width, height = FRAME_SIZE
-        if frame.shape != (height, width, 3):
-            raise ValueError(f"Expected a BGR frame with shape {(height, width, 3)}")
+        if frame.shape not in ((height, width, 3), (width, height, 3)):
+            raise ValueError(f"Expected a {width}x{height} BGR frame in landscape or portrait")
         enhanced = frame.copy()
     elif method == "clahe":
         enhanced = apply_clahe(frame)

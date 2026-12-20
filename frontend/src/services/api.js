@@ -6,11 +6,15 @@ export const origin = (import.meta.env.VITE_API_ORIGIN || "").replace(
 );
 const api = axios.create({ baseURL: origin, timeout: 12000 });
 export const status = () => api.get("/api/status").then((r) => r.data);
+export const samples = (session_id, after) =>
+  api
+    .get("/api/samples", { params: { session_id, after } })
+    .then((r) => r.data);
 export const history = (id) =>
   api.get("/api/events", { params: { camera_id: id } }).then((r) => r.data);
 export const stop = (session_id) =>
   api.post("/api/camera/stop", { session_id });
-export async function start(camera_id, mode, file) {
+export async function start(camera_id, mode, file, adaptive_sampling = false) {
   let video_id;
   if (file) {
     const body = new FormData();
@@ -19,7 +23,7 @@ export async function start(camera_id, mode, file) {
       .video_id;
     if (!video_id) throw new Error("The upload returned no video ID.");
   }
-  return (await api.post("/api/camera/start", { camera_id, mode, video_id }))
+  return (await api.post("/api/camera/start", { camera_id, mode, video_id, adaptive_sampling }))
     .data;
 }
 export function subscribe(receive, closed) {

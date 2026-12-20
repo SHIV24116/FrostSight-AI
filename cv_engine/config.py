@@ -14,7 +14,11 @@ FEATURE_NAMES = (
     "dark_channel",
 )
 
-#for canny edge detection method
+# Existing five-feature bundles stay usable until a new model is validated.
+EXTENDED_FEATURE_NAMES = FEATURE_NAMES + ("luminance", "shadow_fraction", "highlight_fraction",
+                                          "road_contrast", "road_edge_density")
+
+# For canny edge detection method
 CANNY_LOW = 50  # Keep weak edges above this threshold if linked to strong ones.
 CANNY_HIGH = 150  # Gradients above this threshold establish strong edges.
 DARK_CHANNEL_SIZE = 15  # Side length in pixels of the local minimum window.

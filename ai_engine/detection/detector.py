@@ -56,6 +56,9 @@ def _model():
                     "into the environment that runs the backend."
                 ) from exc
             Path(_MODEL_PATH).expanduser().resolve().parent.mkdir(parents=True, exist_ok=True)
+            import torch
+            if not torch.cuda.is_available():
+                torch.set_num_threads(min(torch.get_num_threads(), 2))
             _MODEL = YOLO(_MODEL_PATH)
         return _MODEL
 
@@ -116,7 +119,7 @@ def to_detections(
     return detections
 
 
-def detect(image: np.ndarray) -> list[Detection]:
+def detect(image: np.ndarray, *, threshold: float = DETECTION_CONFIDENCE) -> list[Detection]:
     """Return contract detections for one uint8 BGR frame without mutating it."""
     if not isinstance(image, np.ndarray) or image.dtype != np.uint8 or image.ndim != 3 or image.shape[2] != 3:
         raise TypeError("Expected a uint8 BGR image")
@@ -126,7 +129,7 @@ def detect(image: np.ndarray) -> list[Detection]:
     results = _model().predict(
         padded,
         imgsz=DETECTION_SIZE,
-        conf=DETECTION_CONFIDENCE,
+        conf=threshold,
         iou=DETECTION_NMS_IOU,
         classes=list(COCO_CLASS_IDS),
         verbose=False,

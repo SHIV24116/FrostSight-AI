@@ -12,8 +12,8 @@ def apply_clahe(frame: np.ndarray) -> np.ndarray:
         raise TypeError("Expected a uint8 NumPy array")
 
     width, height = FRAME_SIZE
-    if frame.shape != (height, width, 3):
-        raise ValueError(f"Expected a BGR frame with shape {(height, width, 3)}")
+    if frame.shape not in ((height, width, 3), (width, height, 3)):
+        raise ValueError(f"Expected a {width}x{height} BGR frame in landscape or portrait")
 
     # Process only L so local contrast adjustments do not amplify colour differences.
     lab = cv2.cvtColor(frame, cv2.COLOR_BGR2LAB)

@@ -1,8 +1,11 @@
 # Backend and AWS
 
-FastAPI runs one local capture session at a time. The default `cv` mode loads
+FastAPI runs one local capture session at a time. The default `real` mode loads
 `cv_engine/models/fog_v2.joblib` once and opens a fresh adaptive processor per
-session. This is a development model. Validate it on local conditions before
+session. It also loads YOLOv8n from `ai_engine/models/yolov8n.pt` at startup.
+The weights are ignored by Git. Allow internet access on the first run or set
+`FROSTSIGHT_AI_MODEL` to a trusted local weights file. The fog classifier is
+a development model. Validate it on local conditions before
 relying on alerts. Only load trusted joblib files. Set `FROSTSIGHT_MODEL_PATH`
 to use another compatible bundle.
 
@@ -33,6 +36,7 @@ options are `DEFAULT_CAMERA_INDEX`, `CAMERA_STRIDE`, `DEFAULT_LOCATION`,
 - `POST /api/upload`: multipart `file`; size, extension and decode validation; returns opaque `video_id`.
 - `POST /api/camera/start`: `{camera_id, mode, video_id?}`; returns `{session_id,state}`.
 - `POST /api/camera/stop`: `{session_id}`.
+- `GET /api/samples?session_id=...&after=...` returns processed frame metrics after an exclusive frame ID, bounded to the latest 3,600 frames of the current session.
 - `GET /api/status`, `WS /ws/metrics`: shared frame contract.
 - `GET /api/stream/original`, `/api/stream/enhanced`: MJPEG.
 - `GET /api/frames/{session_id}/{frame_id}/{view}`: JPEG from bounded paired cache.
@@ -46,8 +50,11 @@ speed permits. Pause uses the paired JPEG cache.
 - `cv` runs real capture, classification, enhancement and visibility events.
   Empty objects and zero counts represent unavailable AI in the v1 contract.
 - `fake` explicitly selects synthetic CV and AI for testing.
-- `real` requires the future `ai_engine.analyze` and `ai_engine.reset` functions
-  alongside real CV. Missing functions fail startup.
+- `real` runs detection on original and enhanced frames, matches detections
+  and tracks enhanced objects per session. Unknown visibility suppresses
+  detections. A persistent enhanced-only person can trigger UNCERTAIN_PERSON.
+  If the AI weights are unavailable, explicitly set `FROSTSIGHT_ENGINE_MODE=cv`
+  before starting the server to run without AI.
 
 ## AWS
 
@@ -59,5 +66,5 @@ For API S3 delivery configure bucket/table/topic/region using the corresponding 
 
 ## Checks
 
-From the root run `python -m pytest backend/tests`. The test suite uses a
+From the root run `python -m pytest backend/tests ai_engine/tests`. The test suite uses a
 temporary video to exercise CV-only capture, snapshots and session isolation.

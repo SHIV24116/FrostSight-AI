@@ -24,6 +24,10 @@ class FrameObject(BaseModel):
     status: ObjectStatus
 
 
+class ReviewObject(FrameObject):
+    review_reason: str
+
+
 class FrameResult(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
     camera_id: str
@@ -40,8 +44,18 @@ class FrameResult(BaseModel):
     unverified_objects: int = Field(ge=0)
     state: Literal["running", "idle", "starting", "offline"]
     fps: float = Field(ge=0)
+    source_name: str = ""
+    is_upload: bool = False
+    duration_ms: int | None = None
+    quality: str | None = None
+    confidence: float | None = None
+    visibility_score: float | None = None
+    timings_ms: dict[str, float] = Field(default_factory=dict)
+    alert_states: dict[str, dict] = Field(default_factory=dict)
+    totals: dict = Field(default_factory=dict)
     active_alerts: tuple[EventType, ...] = Field(default_factory=tuple)
     objects: tuple[FrameObject, ...] = Field(default_factory=tuple)
+    review_objects: tuple[ReviewObject, ...] = Field(default_factory=tuple)
 
 
 class EventItem(BaseModel):
@@ -68,6 +82,7 @@ class CameraStartRequest(BaseModel):
     camera_id: str = Field(min_length=1, max_length=128, pattern=r"^[A-Za-z0-9_.:-]+$")
     mode: Literal["auto", "none", "clahe", "dcp"] = "auto"
     video_id: str | None = None
+    adaptive_sampling: bool = False
 
 
 class SessionRequest(BaseModel):

@@ -16,6 +16,8 @@ Member 3 supplies camera_id and a new session_id on each start. Use increasing f
 | 2 | ai_engine.reset(session_id) | Release tracking state on stop or failure |
 | 3 | Backend assembles frame.json | Merge identities, timestamps, CV metadata, AI result, state, processing fps and active_alerts. Keep pixel arrays out of JSON. |
 
+The integrated backend can opt into native 360×640 portrait processing via `CVPipeline.inference_frames`. YOLO sees the unpadded image. Before publishing snapshots or metrics, the backend adds side margins and maps both sets of boxes to the same 640×360 canvas. The public capture default stays unchanged.
+
 Both images are unannotated NumPy uint8 BGR arrays shaped (360, 640, 3). Never mutate the original. For independent tests use two local arrays of that shape and the example metadata. No raw images are bundled.
 
 | fog_level | Automatic method | warning |
@@ -69,3 +71,45 @@ For exact comparisons plan GET /api/frames/{session_id}/{frame_id}/{view}. Retur
 Fire once per episode. Rearm after condition clears and a proposed 60 s cooldown per camera and type. Reset continuity on gaps or restart. Unknown breaks severity comparisons. active_alerts lists ongoing triggered conditions, excluding recovery. The example starts dense at zero and the person has just appeared.
 
 S3 metadata uses the history item without notification_status or URLs. Derive snapshot keys from event_id. Add notification_status (pending, sent, failed or skipped) and fresh URLs when serving history. Sent means SNS accepted the request. The example paths are placeholders.
+
+
+## Detection review extension
+
+After tracking, the backend separates weaker candidates into `review_objects`.
+Each has the usual object fields plus `review_reason` (weak_person_evidence,
+weak_single_view or possible_foreground). Counts and consistency exclude
+these candidates. Persistent enhanced-only people remain eligible for alerts.
+Live Monitoring can display review boxes in purple. This list is per frame,
+not a separate archive. Agreement between views is not accuracy.
+
+Small vehicle candidates at 0.23 to 0.35 confidence need a recent same-class
+box scoring at least 0.50 with overlap of 0.45 or more. Weak candidates cannot
+renew their own support. Unknown visibility clears the vehicle anchors.
+
+Session smoothing requires two consecutive dense readings, three other
+readings or five when confidence is low. Unknown is immediate. Low light and
+weak forest votes produce quality warnings when a stronger warning is absent.
+The classifier does not identify precipitation type.
+
+
+## Session metrics and alert timing
+
+Uploaded videos use the sanitized upload filename for `source_name` and event
+`location`. Live devices use `FROSTSIGHT_DEFAULT_LOCATION` (default `Live camera`).
+An upload has its own cooldown in source milliseconds. Reconnecting a physical
+camera preserves its wall-clock cooldown. Only a sustained near-black blank
+signal can trigger a possible obstruction. Other unknown frames pause detection.
+
+The status frame and WebSocket frame include `duration_ms`, `is_upload`,
+`quality`, `confidence` (forest support for the displayed class),
+`visibility_score` (expected ordinal clarity from 0 to 100), `timings_ms`,
+`alert_states` and `totals`. The index is experimental and has no distance units.
+The displayed label has temporal smoothing while the index uses current evidence.
+Session totals include all processed frames and a five-second agreement window.
+WebSocket `samples` includes skipped metrics through the displayed frame.
+Merge by session and frame ID with REST history, retaining up to 3,600 points.
+
+Optional `adaptive_sampling` on an upload can skip up to two additional samples
+when playback is behind. It defaults to false to preserve repeatable comparisons.
+Timing stages can overlap. For speed comparisons keep input, stride, sampling
+mode and device fixed. Unknown frames skip YOLO and should be reported separately.

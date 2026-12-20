@@ -1072,3 +1072,32 @@ dd {
     max-width: 100%;
   }
 }
+
+.telemetry, .telemetry details {color: var(--sub);font-size: 13px}
+.telemetry {display:grid;gap:12px;padding:16px 20px;grid-template-columns:minmax(0,1fr)}
+.telemetry progress::-webkit-progress-bar {background:var(--line);border-radius:6px}
+.telemetry progress::-webkit-progress-value {background:var(--accent);border-radius:6px}
+.telemetry summary {cursor:pointer}
+.telemetry summary:hover {color:var(--accent)}
+.readings {justify-content:space-between}
+.sessionCharts h2,.sessionCharts p {padding:14px 20px 0}
+.sessionCharts p {color:var(--sub);font-size:13px}
+.sessionCharts {padding-bottom:12px}
+.recent .entry {flex:0 0 auto}
+@media (max-width:570px) {
+  .telemetry {padding:14px}
+  .telemetry .readings {display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+.sourceLine,.readings {display:flex;align-items:center;gap:8px 22px;flex-wrap:wrap}
+.sourceLine {justify-content:space-between}
+.sourceLine strong,.readings b {color:#eef7ff;overflow-wrap:anywhere}
+.readings b {display:block;font-size:16px;font-variant-numeric:tabular-nums}
+.telemetry progress {width:100%;height:6px;accent-color:var(--accent)}
+.alertState.pending,.quality {color:#fbbc61}
+.alertState.active {color:#fb7888}
+.alertState.resolved {color:#3ddbb0}
+.alertState.cooldown {color:#50c6ff}
+.entry span, .sourceLine strong {min-width:0}
+.entry small {overflow-wrap:anywhere}
+.telemetry details p {margin-top:6px}
+.sessionRow {flex-wrap:wrap;overflow-wrap:anywhere}

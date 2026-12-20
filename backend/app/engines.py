@@ -54,13 +54,24 @@ class DisabledAI:
 
 
 class AILibraryAdapter:
-    def __init__(self, module): self.module = module
+    def __init__(self, module):
+        self.module = module
+
+    def warmup(self):
+        try:
+            self.module.warmup()
+        except Exception as exc:
+            raise RuntimeError(
+                "Could not load YOLO. Check backend/requirements.txt and FROSTSIGHT_AI_MODEL "
+                "or select FROSTSIGHT_ENGINE_MODE=cv."
+            ) from exc
+
     def analyze(self, session_id, frame_id, original, enhanced, fog_level):
         return self.module.analyze(session_id, frame_id, original, enhanced, fog_level)
     def reset(self, session_id): return self.module.reset(session_id)
 
 
-def create_engines(mode, model_path):
+def create_engines(mode, model_path, ai_model=None):
     if mode == "fake":
         return FakeCVEngine(), FakeAIEngine()
     if mode not in {"cv", "real"}:
@@ -74,4 +85,6 @@ def create_engines(mode, model_path):
     module = importlib.import_module("ai_engine")
     if not all(callable(getattr(module, name, None)) for name in ("analyze", "reset")):
         raise RuntimeError("AI engine unavailable. Use FROSTSIGHT_ENGINE_MODE=cv")
+    if ai_model is not None:
+        module.configure(str(ai_model))
     return cv, AILibraryAdapter(module)

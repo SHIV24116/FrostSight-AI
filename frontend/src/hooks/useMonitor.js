@@ -1,3 +1,4 @@
+import { mergeSamples } from "../services/session";
 import { useState, useEffect, useMemo, useCallback } from "react";
 import * as api from "../services/api";
 import { demoCameras, demoEvents, demoSamples } from "../services/data";
@@ -10,6 +11,7 @@ export default function useMonitor() {
   const [frame, setFrame] = useState(null);
   const [events, setEvents] = useState([]);
   const [samples, setSamples] = useState([]);
+  const [sampleError, setSampleError] = useState("");
   const [problem, setProblem] = useState("");
   const [eventError, setEventError] = useState("");
   const [reload, setReload] = useState(0);
@@ -28,30 +30,30 @@ export default function useMonitor() {
       busy = false,
       disconnect,
       retry,
-      last,
-      stamp = 0;
+      last;
     function update(f, authoritative = false) {
       if (gone || !f?.state) return;
       if (f.state === "running") {
         if (!f.session_id || !Array.isArray(f.active_alerts) || !f.timestamp)
           return;
-        if (!authoritative && f.session_id === last?.session_id && ["idle","offline"].includes(last.state)) return;
+        if (
+          !authoritative &&
+          f.session_id === last?.session_id &&
+          ["idle", "offline"].includes(last.state)
+        )
+          return;
         if (!authoritative && f.session_id !== last?.session_id) {
           poll();
           return;
         }
         if (last?.session_id === f.session_id && f.frame_id <= last.frame_id)
           return;
-        if (Date.now() - stamp > 950) {
-          stamp = Date.now();
-          setSamples((old) =>
-            [
-              ...old.filter((x) => Date.parse(x.timestamp) > stamp - 86400000),
-              f,
-            ].slice(-3600),
-          );
-        }
       }
+      if (f.session_id && f.frame_id != null) {
+        const batch = [...(f.samples || []), f];
+        setSamples((old) => mergeSamples(old, f.session_id, batch));
+      }
+      if (f.samples) f = { ...f, samples: undefined };
       last = f;
       setFrame(f);
       setProblem("");
@@ -68,14 +70,28 @@ export default function useMonitor() {
           const { frame: current, ...session } = status;
           const waiting = status.state === "running" && !current;
           const ended = current && status.state === "idle";
-          const base = ended && "/api/frames/" + encodeURIComponent(session.session_id) + "/" + current.frame_id;
-          update({
-            ...current,
-            ...(ended && {original_url: base + "/original", enhanced_url: base + "/enhanced", ended: true}),
-            ...session,
-            state: waiting ? "starting" : status.state,
-            message: waiting ? "Waiting for the first frame…" : status.message,
-          }, true);
+          const base =
+            ended &&
+            "/api/frames/" +
+              encodeURIComponent(session.session_id) +
+              "/" +
+              current.frame_id;
+          update(
+            {
+              ...current,
+              ...(ended && {
+                original_url: base + "/original",
+                enhanced_url: base + "/enhanced",
+                ended: true,
+              }),
+              ...session,
+              state: waiting ? "starting" : status.state,
+              message: waiting
+                ? "Waiting for the first frame…"
+                : status.message,
+            },
+            true,
+          );
         }
         if (!disconnect && !retry)
           disconnect = api.subscribe(update, () => {
@@ -106,11 +122,50 @@ export default function useMonitor() {
       disconnect?.();
     };
   }, [demo, reload]);
+  const session = frame?.session_id;
+  const [history, setHistory] = useState([]);
+  useEffect(() => {
+    if (demo || !frame?.ended || !frame.totals?.count) return;
+    setHistory((old) => [frame, ...old.filter((x) => x.session_id !== session)].slice(0, 10));
+  }, [session, frame?.ended, demo]);
+  const running = frame?.state === "running";
+  useEffect(() => {
+    if (demo || !session) return;
+    let gone = false,
+      busy = false,
+      cursor = -1;
+    async function backfill() {
+      if (busy) return;
+      busy = true;
+      try {
+        const rows = await api.samples(session, cursor);
+        if (!gone) {
+          if (rows.length) {
+            cursor = rows.at(-1).frame_id;
+            setSamples((old) => mergeSamples(old, session, rows));
+          }
+          setSampleError("");
+        }
+      } catch {
+        if (!gone)
+          setSampleError(
+            "Session history unavailable. Showing received frames only.",
+          );
+      } finally {
+        busy = false;
+      }
+    }
+    backfill();
+    const timer = running && setInterval(backfill, 2000);
+    return () => {
+      gone = true;
+      clearInterval(timer);
+    };
+  }, [demo, session, running]);
   const alertKey = frame?.active_alerts?.join(",");
   useEffect(() => {
     if (demo) return;
     let gone = false;
-    setEvents([]);
     async function read() {
       try {
         const rows = await api.history();
@@ -124,12 +179,12 @@ export default function useMonitor() {
       }
     }
     read();
-    const timer = setInterval(read, 30000);
+    const timer = setInterval(read, 5000);
     return () => {
       gone = true;
       clearInterval(timer);
     };
-  }, [demo, alertKey, frame?.state, reload]);
+  }, [demo, session, alertKey, frame?.state, reload]);
   const active = demo ? demoCameras.find((c) => c.camera_id === camera) : frame;
   function switchMode() {
     setFrame(null);
@@ -142,6 +197,7 @@ export default function useMonitor() {
   }
   return {
     demo,
+    aiEnabled: !demo && engine === "real",
     cvOnly: !demo && engine === "cv",
     synthetic: !demo && engine === "fake",
     switchMode,
@@ -153,7 +209,14 @@ export default function useMonitor() {
     problem,
     eventError,
     cameras: demo ? demoCameras : frame?.state === "running" ? [frame] : [],
-    samples: demo ? demoData.samples : samples,
+    sampleError: demo ? "" : sampleError,
+    history,
+    sessionEvents: demo
+      ? demoData.events
+      : events.filter((e) => session && e.session_id === session),
+    samples: demo
+      ? demoData.samples
+      : samples.filter((s) => s.session_id === session),
     events: demo ? demoData.events : events,
   };
 }

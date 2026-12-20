@@ -28,13 +28,19 @@ function Boxes({ frame, view }) {
           box: [x, y, r, b],
           confidence,
         } = obj[view];
-        const label = obj.label + " " + Math.round(100 * confidence) + "%";
-        const color =
-          tint[
-            frame.fog_level === "unknown"
-              ? "insufficient_visibility"
-              : obj.status
-          ];
+        const label =
+          obj.label +
+          (obj.track_id != null ? " #" + obj.track_id : "") +
+          " " +
+          Math.round(100 * confidence) +
+          "%";
+        const color = obj.review_reason
+          ? "#b4a2ff"
+          : tint[
+              frame.fog_level === "unknown"
+                ? "insufficient_visibility"
+                : obj.status
+            ];
         return (
           <g key={i}>
             <rect
@@ -72,10 +78,12 @@ export default function Comparison({
   stream = false,
   controls = false,
   compact = false,
+  overlay = "both",
+  showBoxes = false,
 }) {
   const [split, setSplit] = useState(50),
     [side, setSide] = useState(false),
-    [boxes, setBoxes] = useState(false);
+    [boxes, setBoxes] = useState(showBoxes);
   const [broken, setBroken] = useState(false),
     [full, setFull] = useState(false),
     [err, setErr] = useState("");
@@ -144,7 +152,7 @@ export default function Comparison({
         ) : (
           <Empty>Snapshot unavailable</Empty>
         )}
-        {boxes && !stream && <Boxes frame={frame} view={view} />}
+        {boxes && (overlay === "both" || overlay === view) && !stream && <Boxes frame={frame} view={view} />}
         <span className="tag">
           {view === "enhanced" && <Sparkles size={13} />}
           {title(view)}
@@ -182,7 +190,7 @@ export default function Comparison({
         <Fog level={frame.fog_level} />
         <span className="method">{methods[frame.method] || frame.method}</span>
         <div className="actions">
-          {controls && !stream && !!frame.objects?.length && (
+          {controls && !stream && (showBoxes || !!frame.objects?.length) && (
             <button
               className="icon"
               aria-pressed={boxes}

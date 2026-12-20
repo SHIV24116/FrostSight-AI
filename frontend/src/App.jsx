@@ -43,6 +43,7 @@ export default function App() {
               </button>
             </div>
           )}
+          {m.sampleError && <p role="alert">{m.sampleError}</p>}
           <Routes>
             <Route path="/" element={<Overview m={m} show={show} />} />
             <Route path="/live" element={<LiveMonitoring m={m} />} />
@@ -66,7 +67,9 @@ export default function App() {
           <footer>
             {m.demo
               ? "Demo · Sample imagery and simulated metrics"
-              : m.cvOnly ? "CV only · AI unavailable" : "API · One active camera per session"}
+              : m.cvOnly
+                ? "CV only · AI unavailable"
+                : "API · One active camera per session"}
             <a href="/demo/credits.txt" target="_blank" rel="noreferrer">
               Image credits
             </a>
@@ -130,7 +133,9 @@ export default function App() {
           <Recent m={m} show={show} close={close} />
         </Modal>
       )}
-      {dialog?.event_id && <Details event={dialog} close={close} cvOnly={m.cvOnly} />}
+      {dialog?.event_id && (
+        <Details event={dialog} close={close} cvOnly={m.cvOnly} />
+      )}
     </div>
   );
 }

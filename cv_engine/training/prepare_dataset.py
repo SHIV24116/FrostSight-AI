@@ -18,7 +18,7 @@ from pathlib import Path
 
 import cv2
 
-from cv_engine.config import FEATURE_NAMES, FRAME_SIZE
+from cv_engine.config import EXTENDED_FEATURE_NAMES as FEATURE_NAMES, FRAME_SIZE
 from cv_engine.visibility.feature_extractor import extract_features
 
 _FIELDS = ("image", "label", "group_id", "source", "licence")
@@ -71,7 +71,7 @@ def prepare_dataset(manifest: Path, output: Path) -> Counter[str]:
 
         # Match the live capture pipeline and measure before any enhancement.
         original = cv2.resize(frame, FRAME_SIZE)
-        features = extract_features(original)
+        features = extract_features(original, extended=True)
         row.update({name: str(features[name]) for name in FEATURE_NAMES})
 
     # Write metadata separately from model inputs in a predictable column order.

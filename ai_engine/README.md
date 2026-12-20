@@ -14,23 +14,23 @@ Read the [team plan](../README.md) and [v1 interfaces](../contracts/README.md) f
 
 ## Setup
 
-The engine needs Ultralytics and torch, which the backend environment does not, so it keeps its own virtual environment inside this folder.
+The integrated backend runs CV and AI in the same Python process. From the
+repository root, activate the shared virtual environment and follow the
+[backend setup](../backend/README.md). Use `ai_engine/requirements.txt` only
+for isolated AI development.
 
-```bash
-python3.12 -m venv ai_engine/.venv
-ai_engine/.venv/bin/pip install -r ai_engine/requirements.txt
-```
-
-Tested with Python 3.12.16, ultralytics 8.4.250, torch 2.16.0, opencv-python 5.1.0.95, numpy 2.5.5 and lap 0.5.14. Weights download to `ai_engine/models/yolov8n.pt` on first detection (about 6 MB); set `FROSTSIGHT_AI_MODEL` to use another file. `.venv/` and weights stay out of Git.
-
-To run the backend with this engine, install `ai_engine/requirements.txt` into the backend environment and set `FROSTSIGHT_ENGINE_MODE=real`.
+The default detector uses `ai_engine/models/yolov8n.pt`. This file is ignored
+by Git. Ultralytics can download the weights on first startup. For an offline
+demo, prepare the file before disconnecting or set `FROSTSIGHT_AI_MODEL` to
+an absolute path to trusted local YOLOv8n weights. The backend defaults to
+`FROSTSIGHT_ENGINE_MODE=real`.
 
 ## Test command
 
 From the repository root:
 
 ```bash
-ai_engine/.venv/bin/python -m pytest ai_engine/tests
+python -m pytest ai_engine/tests
 ```
 
 The suite stubs the detector for deterministic contract checks; the real model is exercised by a smoke run below.

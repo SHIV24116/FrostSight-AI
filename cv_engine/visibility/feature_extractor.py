@@ -8,6 +8,7 @@ from cv_engine.config import (
     CANNY_LOW,
     DARK_CHANNEL_SIZE,
     FEATURE_NAMES,
+    EXTENDED_FEATURE_NAMES,
     FRAME_SIZE,
 )
 
@@ -17,7 +18,7 @@ _DARK_KERNEL = cv2.getStructuringElement(
 )
 
 
-def extract_features(frame: np.ndarray) -> dict[str, float]:
+def extract_features(frame: np.ndarray, *, extended=False) -> dict[str, float]:
     """Return one row of measurements in the configured training column order."""
     if not isinstance(frame, np.ndarray) or frame.dtype != np.uint8:
         raise TypeError("Expected a uint8 NumPy array")
@@ -43,7 +44,8 @@ def extract_features(frame: np.ndarray) -> dict[str, float]:
     edge_density = np.count_nonzero(edges) / edges.size
 
     # Take the minimum across colours first, then across nearby pixels.
-    channel_min = frame.min(axis=2)
+    b, g, r = cv2.split(frame)
+    channel_min = cv2.min(cv2.min(b, g), r)
     dark_channel = cv2.erode(channel_min, _DARK_KERNEL).mean()
 
     # Match by name before ordering so a column reorder cannot relabel values.
@@ -54,4 +56,14 @@ def extract_features(frame: np.ndarray) -> dict[str, float]:
         "edge_density": edge_density,
         "dark_channel": dark_channel,
     }
-    return {name: float(measurements[name]) for name in FEATURE_NAMES}
+    if extended:
+        road = gray[height // 2:]
+        measurements.update(
+            luminance=gray.mean(),
+            shadow_fraction=np.count_nonzero(gray < 12) / gray.size,
+            highlight_fraction=np.count_nonzero(gray > 243) / gray.size,
+            road_contrast=road.std(),
+            road_edge_density=np.count_nonzero(edges[height // 2:]) / road.size,
+        )
+    names = EXTENDED_FEATURE_NAMES if extended else FEATURE_NAMES
+    return {name: float(measurements[name]) for name in names}

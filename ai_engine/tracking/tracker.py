@@ -81,6 +81,7 @@ class SessionTracker:
                 "ai_engine/requirements.txt into the environment that runs the backend."
             ) from exc
         self._tracker = BYTETracker(_tracker_args())
+        self.vehicle_anchors = deque(maxlen=3)
         self._history: dict[int, deque[bool]] = {}
         self._last_seen: dict[int, int] = {}
         self._frame = 0

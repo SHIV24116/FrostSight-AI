@@ -36,8 +36,10 @@ export function Recent({ m, show, close }) {
         </Link>
       </div>
       {m.eventError && <p role="alert">{m.eventError}</p>}
-      {!m.events.length && <Empty>No recent events</Empty>}
-      {m.events.slice(0, 5).map((e) => {
+      {!m.sessionEvents.length && (
+        <Empty>No recent events for this session</Empty>
+      )}
+      {m.sessionEvents.slice(0, 5).map((e) => {
         const minutes = Math.max(
           0,
           Math.floor((m.now - Date.parse(e.timestamp)) / 60000),
@@ -49,7 +51,13 @@ export function Recent({ m, show, close }) {
               <strong>{types[e.event_type] || title(e.event_type)}</strong>
               <small>{e.location || code(e.camera_id)}</small>
             </span>
-            <time>{minutes < 60 ? minutes + "m ago" : stamp(e.timestamp)}</time>
+            <time>
+              {!m.demo
+                ? (e.source_ms / 1000).toFixed(1) + " s"
+                : minutes < 60
+                  ? minutes + "m ago"
+                  : stamp(e.timestamp)}
+            </time>
           </button>
         );
       })}
@@ -68,9 +76,13 @@ export function Details({ event: e, close, cvOnly }) {
           "Event ID": e.event_id,
           Severity: title(e.severity),
           Notification: title(e.notification_status),
-          ...(cvOnly ? {} : {Original: e.original_objects,
-          Enhanced: e.enhanced_objects,
-          Unverified: e.unverified_objects}),
+          ...(cvOnly
+            ? {}
+            : {
+                Original: e.original_objects,
+                Enhanced: e.enhanced_objects,
+                Unverified: e.unverified_objects,
+              }),
         }).map(([label, value]) => (
           <div key={label}>
             <dt>{label}</dt>

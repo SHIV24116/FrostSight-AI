@@ -10,3 +10,8 @@ opencv-python==5.1.0.95
 scikit-learn==1.10.0
 joblib==1.6.0
 boto3==1.45.5
+# Real mode runs AI and CV inside the same FastAPI process.
+ultralytics==8.4.250
+torch==2.16.0
+torchvision==0.29.2
+lap==0.5.14

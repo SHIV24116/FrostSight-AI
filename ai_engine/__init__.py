@@ -15,8 +15,9 @@ from __future__ import annotations
 
 import numpy as np
 
-from ai_engine.config import FOG_LEVELS, UNKNOWN
-from ai_engine.detection.detector import detect
+from ai_engine.config import DETECTION_CONFIDENCE, FOG_LEVELS, UNKNOWN
+from ai_engine.detection.detector import detect as _detect
+from ai_engine.matching.matching import iou
 from ai_engine.matching.matching import Detection, match_detections
 from ai_engine.tracking.tracker import SessionTrackers
 from ai_engine.uncertainty.evidence import build_evidence
@@ -38,6 +39,28 @@ def _validate(session_id: str, frame_id: int, original: np.ndarray, enhanced: np
             raise TypeError(f"{name} must be a uint8 NumPy array")
         if image.ndim != 3 or image.shape[2] != 3:
             raise ValueError(f"{name} must be a BGR image shaped (height, width, 3)")
+
+
+def detect(image):
+    return _detect(image, threshold=.23)
+
+
+def _recover_small(detections, history, width, height):
+    """Only extend a small vehicle already supported by higher-confidence evidence."""
+    keep = []
+    for item in detections:
+        if item.confidence >= DETECTION_CONFIDENCE:
+            keep.append(item)
+            continue
+        x, y, r, b = item.box
+        if item.label not in {"car", "truck", "bus", "motorcycle", "bicycle"}:
+            continue
+        if (r - x) * (b - y) > width * height * .015:
+            continue
+        if any(item.label == old.label and iou(item.box, old.box) >= .45
+               for prior in history for old in prior):
+            keep.append(item)
+    return keep
 
 
 def _empty() -> dict:
@@ -67,11 +90,16 @@ def analyze(
     tracker = _TRACKERS.get(session_id)
 
     if fog_level == UNKNOWN:
+        tracker.vehicle_anchors.clear()
         tracker.record(tracker.update([]), set())
         return _empty()
 
-    original_detections: list[Detection] = detect(original)
-    enhanced_detections: list[Detection] = detect(enhanced)
+    h, w = original.shape[:2]
+    raw = detect(original)
+    other = raw if np.array_equal(original, enhanced) else detect(enhanced)
+    original_detections = _recover_small(raw, tracker.vehicle_anchors, w, h)
+    enhanced_detections = _recover_small(other, tracker.vehicle_anchors, w, h)
+    tracker.vehicle_anchors.append([d for d in raw + other if d.confidence >= .50])
     track_ids = tracker.update(enhanced_detections)
 
     match = match_detections(original_detections, enhanced_detections)
