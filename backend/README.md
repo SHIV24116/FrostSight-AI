@@ -184,6 +184,22 @@ repository.
    charges. Choose an instance with enough memory for the selected ML
    dependencies and model.
 
+## Render deployment (backend + frontend, no AWS)
+
+Use the repository root as the build context and set the Render Web Service
+runtime to **Docker** with Dockerfile path `./Dockerfile.render`. This
+multi-stage image builds the frontend and serves it from the FastAPI process,
+so `/api` and `/ws` use the same origin. It has no AWS credentials or AWS
+resource configuration; events and uploads use the local store.
+
+The image defaults to `FROSTSIGHT_ENGINE_MODE=cv`, which does not require the
+YOLO weights. For persistence, attach a Render disk at `/var/data` and set
+`FROSTSIGHT_UPLOAD_DIR=/var/data/uploads` and
+`FROSTSIGHT_EVENT_DIR=/var/data/events`. Without a disk, Render's local
+filesystem is ephemeral. To use real AI detection, set
+`FROSTSIGHT_ENGINE_MODE=real`, provide trusted YOLO weights on persistent
+storage, and set `FROSTSIGHT_AI_MODEL` to their path.
+
 ## Checks
 
 From the root run `python -m pytest backend/tests ai_engine/tests`. The test suite uses a
