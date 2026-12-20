@@ -79,17 +79,56 @@ Resources:
             Version: '2012-10-17'
             Statement:
               - Effect: Allow
-                Action: [s3:GetObject]
+                Action: ['s3:GetObject']
                 Resource: !Sub 'arn:${AWS::Partition}:s3:::${BucketName}/events/*/metadata.json'
               - Effect: Allow
-                Action: [dynamodb:PutItem, dynamodb:UpdateItem]
+                Action: ['dynamodb:GetItem', 'dynamodb:PutItem', 'dynamodb:UpdateItem']
                 Resource: !GetAtt EventTable.Arn
               - Effect: Allow
-                Action: [sns:Publish]
+                Action: ['sns:Publish']
                 Resource: !Ref EventTopic
               - Effect: Allow
-                Action: [logs:CreateLogGroup, logs:CreateLogStream, logs:PutLogEvents]
+                Action: ['logs:CreateLogGroup', 'logs:CreateLogStream', 'logs:PutLogEvents']
                 Resource: '*'
+  BackendRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal: { Service: ec2.amazonaws.com }
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: frostsight-api-access
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: ['s3:GetObject', 's3:PutObject']
+                Resource: !Sub 'arn:${AWS::Partition}:s3:::${BucketName}/events/*'
+              - Effect: Allow
+                Action: ['dynamodb:Query', 'dynamodb:Scan']
+                Resource:
+                  - !GetAtt EventTable.Arn
+                  - !Sub '${EventTable.Arn}/index/*'
+              - Effect: Allow
+                Action: ['ecr:GetAuthorizationToken']
+                Resource: '*'
+              - Effect: Allow
+                Action: ['ecr:BatchCheckLayerAvailability', 'ecr:GetDownloadUrlForLayer', 'ecr:BatchGetImage']
+                Resource: !GetAtt ApiImageRepository.Arn
+  BackendInstanceProfile:
+    Type: AWS::IAM::InstanceProfile
+    Properties:
+      Roles:
+        - !Ref BackendRole
+  ApiImageRepository:
+    Type: AWS::ECR::Repository
+    Properties:
+      ImageScanningConfiguration:
+        ScanOnPush: true
+      ImageTagMutability: IMMUTABLE
   EventIngest:
     Type: AWS::Lambda::Function
     Properties:
@@ -115,3 +154,5 @@ Outputs:
   BucketName: { Value: !Ref EventBucket }
   TableName: { Value: !Ref EventTable }
   TopicArn: { Value: !Ref EventTopic }
+  BackendInstanceProfile: { Value: !Ref BackendInstanceProfile }
+  ApiImageRepositoryUri: { Value: !GetAtt ApiImageRepository.RepositoryUri }

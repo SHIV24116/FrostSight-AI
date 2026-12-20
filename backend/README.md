@@ -62,7 +62,127 @@ speed permits. Pause uses the paired JPEG cache.
 
 To package on PowerShell, run `Compress-Archive -Path aws\ingest.py -DestinationPath backend-aws.zip`, then upload it with `aws s3 cp backend-aws.zip s3://ARTIFACT_BUCKET/frostsight/backend-aws.zip`. Deploy with `aws cloudformation deploy --template-file aws\template.yaml --stack-name frostsight-backend --capabilities CAPABILITY_IAM --parameter-overrides BucketName=UNIQUE_EVENT_BUCKET ArtifactBucket=ARTIFACT_BUCKET NotificationEmail=operator@example.com`. Use your chosen bucket names and a real notification address.
 
-For API S3 delivery configure bucket/table/topic/region using the corresponding `FROSTSIGHT_` environment settings and AWS's standard role/credential chain. Never store credentials in `.env` committed to Git. For deployment, grant the API role only `s3:PutObject` on `events/*`; Lambda uses its scoped role. Temporary URLs should be generated server side with a short expiration.
+For API S3 delivery configure bucket/table/topic/region using the corresponding `FROSTSIGHT_` environment settings and AWS's standard role/credential chain. Never store credentials in `.env` committed to Git. The deployment template grants the API role scoped `s3:GetObject`/`s3:PutObject` on `events/*` and DynamoDB history reads; Lambda uses its separate scoped role. Temporary URLs should be generated server side with a short expiration.
+
+## First AWS deployment (EC2 + Amplify)
+
+The root `Dockerfile` packages the FastAPI backend and its local CV/AI modules.
+The CloudFormation stack below provisions only the event services, an ECR
+repository, and an EC2 instance profile; it does not create an EC2 instance,
+domain, HTTPS endpoint, or Amplify app. Deploy in one AWS region (the default
+is `ap-south-1`). Use an AWS CLI profile for an account identity authorized
+to deploy the CloudFormation resources, create IAM roles/profiles, and push
+images to ECR. Never paste credentials into chat or commit them to the
+repository.
+
+1. Create a private artifact bucket with a globally unique name, then package
+   and upload the Lambda handler. Replace the example names with your own:
+
+   ```sh
+   aws s3 mb s3://YOUR_ARTIFACT_BUCKET --region ap-south-1
+   aws s3api put-public-access-block \
+     --bucket YOUR_ARTIFACT_BUCKET \
+     --public-access-block-configuration \
+       BlockPublicAcls=true,IgnorePublicAcls=true,BlockPublicPolicy=true,RestrictPublicBuckets=true
+   mkdir -p .build
+   zip -j .build/backend-aws.zip backend/aws/ingest.py
+   aws s3 cp .build/backend-aws.zip s3://YOUR_ARTIFACT_BUCKET/frostsight/backend-aws.zip
+   ```
+
+2. Deploy the event stack. `BucketName` must also be globally unique, and
+   `NotificationEmail` must be an address you can confirm:
+
+   ```sh
+   aws cloudformation deploy \
+     --template-file backend/aws/template.yaml \
+     --stack-name frostsight \
+     --region ap-south-1 \
+     --capabilities CAPABILITY_IAM \
+     --parameter-overrides \
+       BucketName=YOUR_UNIQUE_EVENT_BUCKET \
+       ArtifactBucket=YOUR_ARTIFACT_BUCKET \
+       NotificationEmail=YOU@example.com
+   ```
+
+   Confirm the SNS subscription email. Save the stack outputs:
+   `BucketName`, `TableName`, `TopicArn`, `BackendInstanceProfile`, and
+   `ApiImageRepositoryUri`. The instance profile grants the API access only
+   to event objects and event history, while the Lambda role handles indexing
+   and notifications.
+
+   ```sh
+   aws cloudformation describe-stacks \
+     --stack-name frostsight \
+     --region ap-south-1 \
+     --query 'Stacks[0].Outputs' \
+     --output table
+   ```
+
+3. Build and push the API image from the repository root. Set `AWS_ACCOUNT_ID`
+   to your account ID and use the exact ECR URI from the stack output:
+
+   ```sh
+   AWS_ACCOUNT_ID="$(aws sts get-caller-identity --query Account --output text)"
+   aws ecr get-login-password --region ap-south-1 \
+     | docker login --username AWS --password-stdin \
+       "${AWS_ACCOUNT_ID}.dkr.ecr.ap-south-1.amazonaws.com"
+   docker buildx build --platform linux/amd64 \
+     -t YOUR_ECR_REPOSITORY_URI:release-1 --push .
+   ```
+
+   The ECR tag is immutable; use a new tag for each image. Do not bake
+   `ai_engine/models/yolov8n.pt` into the image. Provide trusted weights to
+   the EC2 host under `/opt/frostsight/models`, or use
+   `FROSTSIGHT_ENGINE_MODE=cv` if you intentionally want CV-only mode.
+   The verified linux/amd64 image is about 10.5 GB as stored by Docker; allow
+   at least 30 GB on the EC2 root volume for the image and runtime, with
+   additional persistent storage for uploads and model weights.
+
+4. Launch an EC2 instance with the stack's `BackendInstanceProfile` attached.
+   Install Docker and the AWS CLI. The EC2 role can authenticate to ECR and
+   access the event resources without static AWS keys. Pull the image, create
+   a persistent data directory writable by container UID 10001, then run it
+   bound to loopback. Replace the values with the stack outputs:
+
+   ```sh
+   AWS_ACCOUNT_ID="$(aws sts get-caller-identity --query Account --output text)"
+   aws ecr get-login-password --region ap-south-1 \
+     | docker login --username AWS --password-stdin \
+       "${AWS_ACCOUNT_ID}.dkr.ecr.ap-south-1.amazonaws.com"
+   docker pull YOUR_ECR_REPOSITORY_URI:release-1
+   sudo install -d -o 10001 -g 10001 /var/lib/frostsight
+   sudo install -d /opt/frostsight/models
+   docker run -d --name frostsight-api --restart unless-stopped \
+     -p 127.0.0.1:8000:8000 \
+     -v /var/lib/frostsight:/app/backend/.frostsight \
+     -v /opt/frostsight/models:/app/ai_engine/models:ro \
+     -e FROSTSIGHT_S3_BUCKET=YOUR_EVENT_BUCKET \
+     -e FROSTSIGHT_DYNAMODB_TABLE=YOUR_TABLE_NAME \
+     -e FROSTSIGHT_SNS_TOPIC_ARN=YOUR_TOPIC_ARN \
+     -e FROSTSIGHT_AWS_REGION=ap-south-1 \
+     -e FROSTSIGHT_ENVIRONMENT=production \
+     -e FROSTSIGHT_CORS_ORIGINS=https://YOUR_AMPLIFY_DOMAIN \
+     -e FROSTSIGHT_AI_MODEL=/app/ai_engine/models/yolov8n.pt \
+     YOUR_ECR_REPOSITORY_URI:release-1
+   ```
+
+   The model mount is only needed in real mode and must contain the trusted
+   `yolov8n.pt` weights. For CV-only mode, omit the model mount and AI model
+   setting and add `-e FROSTSIGHT_ENGINE_MODE=cv`.
+
+5. Put Nginx with HTTPS in front of the container (including WebSocket proxy
+   support for `/ws/metrics`) and allow public ingress only on the HTTPS
+   endpoint. Host the frontend repository in Amplify Hosting with build
+   command `npm ci && npm run build`, artifact directory `dist`, and build
+   environment variable `VITE_API_ORIGIN=https://YOUR_API_DOMAIN`. The
+   frontend README documents this production API origin setting.
+
+6. Verify `https://YOUR_API_DOMAIN/health`, then test an upload, event
+   delivery, DynamoDB history and SNS email. A browser camera is not available
+   to the EC2 backend; use uploaded video unless a camera is reachable by the
+   EC2 host. Expect ongoing EC2, ECR, S3, DynamoDB, SNS, and data-transfer
+   charges. Choose an instance with enough memory for the selected ML
+   dependencies and model.
 
 ## Checks
 
