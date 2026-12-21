@@ -1,5 +1,7 @@
-# Backend and AWS · events
+# Event rules and evidence
 
-Plan rules.py. Use the shared event table and source time. Maintain independent timers per session and condition. Reset on interruption. Queue a snapshot pair and metadata with a stable event ID. Retry failed deliveries without blocking capture.
+[EventRules](../app/events.py) evaluates source timestamps. [LocalEventStore](../app/store.py) saves both views and metadata before AWS delivery starts.
 
-[Member 3 checklist](../README.md)
+The [event contract](../../contracts/README.md#event-rules) defines triggers and severities. All emitted events can enter private S3 and DynamoDB. Only high-severity events qualify for SNS publication. The dashboard can show events even when email is disabled.
+
+[Trace delivery by event ID](../aws/README.md#verify-delivery)

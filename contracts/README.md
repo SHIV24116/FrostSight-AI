@@ -1,8 +1,8 @@
-# Proposed v1 interfaces
+# FrostSight integration contracts
 
-[Team plan](../README.md) · [Frame example](frame.json) · [History item](event.json)
+[Project overview](../README.md) · [Frame example](frame.json) · [History item](event.json)
 
-These are design agreements for review. Names below describe future functions. The JSON examples are the reference for spelling, nesting and types. Thresholds are starting points to validate.
+The JSON files illustrate the core fields. See the [backend models](../backend/app/models.py) for the current schemas and [API routes](../backend/app/main.py) for runtime behavior. The Python boundaries below describe module responsibilities.
 
 ## Python boundaries
 
@@ -10,15 +10,15 @@ Member 3 supplies camera_id and a new session_id on each start. Use increasing f
 
 | Owner | Public call | Returns |
 |---|---|---|
-| 1 | cv_engine.frames(source, stride) | Iterator of (frame_id, source_ms, original). Source is a webcam index or resolved file path. Closing releases capture. |
-| 1 | cv_engine.process(original, mode) | Dictionary with enhanced, fog_level, method and warning |
+| 1 | CVPipeline.inference_frames(source, stride) | Iterator of (frame_id, source_ms, original). Source is a webcam index or resolved file path. Closing releases capture. |
+| 1 | CVPipeline.process(original, mode) | Dictionary with enhanced, fog_level, method and warning |
 | 2 | ai_engine.analyze(session_id, frame_id, original, enhanced, fog_level) | Dictionary with objects and all four count fields from frame.json |
 | 2 | ai_engine.reset(session_id) | Release tracking state on stop or failure |
 | 3 | Backend assembles frame.json | Merge identities, timestamps, CV metadata, AI result, state, processing fps and active_alerts. Keep pixel arrays out of JSON. |
 
 The integrated backend can opt into native 360×640 portrait processing via `CVPipeline.inference_frames`. YOLO sees the unpadded image. Before publishing snapshots or metrics, the backend adds side margins and maps both sets of boxes to the same 640×360 canvas. The public capture default stays unchanged.
 
-Both images are unannotated NumPy uint8 BGR arrays shaped (360, 640, 3). Never mutate the original. For independent tests use two local arrays of that shape and the example metadata. No raw images are bundled.
+Both images are unannotated NumPy uint8 BGR arrays with matching shapes. The standard landscape shape is (360, 640, 3). Never mutate the original. For independent tests use two local arrays of that shape and the example metadata. No raw images are bundled.
 
 | fog_level | Automatic method | warning |
 |---|---|---|
@@ -50,28 +50,41 @@ One active source for the demo. Return JSON with HTTP 200 on success except MJPE
 | POST /api/upload | Multipart field file, return video_id string |
 | POST /api/camera/start | JSON camera_id, mode and optional video_id. Omit video_id for configured webcam. Return session_id and state running. |
 | POST /api/camera/stop | JSON session_id, return state idle |
-| GET /api/status | Latest frame.json while running. Otherwise state idle, starting or offline with camera_id and message. |
-| WS /ws/metrics | Same payloads as status. Discard stale session IDs and out-of-order frames. |
+| GET /api/status | Session state and engine mode with the latest metrics under `frame` when available. |
+| WS /ws/metrics | Bare frame metrics without the status wrapper. Discard stale session IDs and out-of-order frames. |
 | GET /api/stream/original and /api/stream/enhanced | MJPEG previews. Independent streams can drift. |
 | GET /api/events?camera_id=CAM_01 | Newest first array of event.json items, empty array if none |
-| GET /api/analytics | Later, hourly counts and durations by camera from sampled visibility intervals. Events alone cannot establish duration. |
+| GET /api/samples?session_id=...&after=... | Current-session samples for client-side analytics. |
+| GET /api/events/{event_id}/{view}.jpg | Local event JPEG, with `original` or `enhanced` as the view. |
 
-For exact comparisons plan GET /api/frames/{session_id}/{frame_id}/{view}. Return JPEG for original or enhanced from a bounded cache, 404 when evicted. Fetch both for the same metrics record before drawing boxes. Pause freezes that pair locally. Snapshot saves the pair locally. Hide unsupported controls until connected. Build overview trends from session metrics and label the time window.
+For exact comparisons use GET /api/frames/{session_id}/{frame_id}/{view}. Return JPEG for original or enhanced from a bounded cache, 404 when evicted. Fetch both for the same metrics record before drawing boxes. Pause freezes that pair locally. Snapshot saves the pair locally. Hide unsupported controls until connected. Build overview trends from session metrics and label the time window.
 
-## Event rules owned by Member 3
+## Event rules
 
 | event_type | Trigger | severity |
 |---|---|---|
 | LOW_VISIBILITY | Continuous dense for 10 s | high |
 | DETERIORATION | Increase of at least two steps between consecutive known samples in clear, light, moderate, dense order | medium |
 | UNCERTAIN_PERSON | Enhanced-only person becomes persistent | high |
-| CAMERA_OBSTRUCTION | Continuous unknown for 10 s, cause unconfirmed | high |
+| CAMERA_OBSTRUCTION | Continuous unknown with `blank_signal` quality for 10 s | high |
 | VISIBILITY_RESTORED | Continuous clear for 30 s after degraded or unknown footage | low |
 
-Fire once per episode. Rearm after condition clears and a proposed 60 s cooldown per camera and type. Reset continuity on gaps or restart. Unknown breaks severity comparisons. active_alerts lists ongoing triggered conditions, excluding recovery. The example starts dense at zero and the person has just appeared.
+Fire once per episode. Rearm after condition clears and a default 60 s cooldown per camera and type. Reset continuity on gaps or restart. Unknown breaks severity comparisons. active_alerts lists ongoing triggered conditions, excluding recovery. The example starts dense at zero and the person has just appeared.
 
-S3 metadata uses the history item without notification_status or URLs. Derive snapshot keys from event_id. Add notification_status (pending, sent, failed or skipped) and fresh URLs when serving history. Sent means SNS accepted the request. The example paths are placeholders.
+## AWS event delivery
 
+The local API saves the event first. [The uploader](../backend/app/aws.py) puts `original.jpg` and `enhanced.jpg` under `events/{event_id}/` in private S3 before writing `metadata.json`. Metadata contains the [event fields](event.json) except `notification_status`, `original_url` and `enhanced_url`. It carries counts and location, not raw video.
+
+[Lambda](../backend/aws/ingest.py) checks the ID against the object path, sets `camera_time` to `timestamp#event_id`, and adds `original_key`, `enhanced_key`, `expires_at` (Unix seconds) and `notification_status` to the DynamoDB item. The API returns event fields with local image paths or temporary signed links. DynamoDB-only fields stay internal.
+
+| `notification_status` | Meaning |
+| --- | --- |
+| `pending` | Delivery or high-severity publication is pending. |
+| `skipped` | Local-only operation, a lower severity, or no configured notification topic. |
+| `sent` | SNS accepted the publication. Inbox receipt is a separate check. |
+| `failed` | Upload retries were exhausted or a publication attempt failed. |
+
+The SNS subject is `FrostSight <event_type>`. The JSON message contains event metadata, including the ID for correlation. Its status can still be `pending` because Lambda updates DynamoDB after publication. [Live verification results](../docs/aws-verification.md).
 
 ## Detection review extension
 

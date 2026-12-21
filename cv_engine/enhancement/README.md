@@ -1,5 +1,5 @@
 # Computer Vision · enhancement
 
-Plan clahe.py, dark_channel.py and policy.py. Apply CLAHE to LAB luminance with optional mild gamma. For DCP estimate atmospheric light, refine transmission, clamp its minimum and clip output. Reduce strength in dense fog. Check halos, noise and flicker on moving footage.
+[The policy](enhancement_policy.py) uses [CLAHE](clahe.py) for light fog and [Dark Channel Prior](dark_channel.py) for heavier fog. Dense fog uses conservative processing. Keep the original intact so event snapshots show comparable evidence.
 
-[Member 1 checklist](../README.md)
+[Computer vision overview](../README.md)

@@ -14,7 +14,10 @@ from .store import LocalEventStore, MediaCache
 
 settings = get_settings()
 events, media = LocalEventStore(settings.event_dir), MediaCache()
-aws_events = AwsEventService(settings.s3_bucket, settings.dynamodb_table, settings.sns_topic_arn, settings.aws_region) if settings.s3_bucket and settings.dynamodb_table else None
+aws_events = AwsEventService(
+    settings.s3_bucket, settings.dynamodb_table, settings.sns_topic_arn,
+    settings.aws_region, settings.aws_profile,
+) if settings.s3_bucket and settings.dynamodb_table else None
 cv_engine, ai_engine = create_engines(settings.engine_mode, settings.model_path, settings.ai_model)
 pipeline = SessionPipeline(events, media, settings.default_location, settings.live_queue_size, cv=cv_engine, ai=ai_engine, stride=settings.camera_stride, delivery=aws_events)
 
@@ -142,19 +145,23 @@ async def metrics(socket: WebSocket):
 
 @app.get("/api/events")
 async def list_events(camera_id: str | None = Query(default=None)):
+    # Keep local history visible while Lambda indexes new events or AWS is offline.
+    history = {item.event_id: item for item in events.list(camera_id)}
     if aws_events:
         try:
             rows = await asyncio.to_thread(aws_events.list_events, camera_id)
-            result = []
             for row in rows:
                 item = EventItem.model_validate(row)
-                try: item.original_url, item.enhanced_url = await asyncio.to_thread(aws_events.signed_snapshot_urls, item.event_id)
-                except Exception: item.original_url, item.enhanced_url = None, None
-                result.append(item.model_dump(mode="json"))
-            return result
+                if item.event_id in history:
+                    local = history[item.event_id]
+                    item.original_url, item.enhanced_url = local.original_url, local.enhanced_url
+                else:
+                    item.original_url, item.enhanced_url = await asyncio.to_thread(aws_events.signed_snapshot_urls, item.event_id)
+                history[item.event_id] = item
         except Exception:
-            pass
-    return [event.model_dump(mode="json") for event in events.list(camera_id)]
+            import logging
+            logging.getLogger(__name__).warning("Cloud history unavailable, using cached events")
+    return [item.model_dump(mode="json") for item in sorted(history.values(), key=lambda e: e.timestamp, reverse=True)]
 
 
 async def _mjpeg(view: str):

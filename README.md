@@ -6,7 +6,15 @@
 
 A camera operator sees a pedestrian-shaped outline after enhancing a foggy road video. Was it visible in the original? Did it persist across frames? FrostSight puts both views side by side, matches detections and keeps uncertain candidates available for human review.
 
-[Run locally](#run-locally) · [Try the demo](#try-the-demo) · [AWS integration](#where-aws-fits) · [Evaluation](#evaluation-and-limits)
+[Open the public dashboard](https://frostsight-demo-01a28a71.s3.ap-south-1.amazonaws.com/index.html) · [Run locally](#run-locally) · [AWS setup](backend/aws/README.md) · [Demo walkthrough](docs/demo-script.md)
+
+| Experience | What you can do | Where the data goes |
+| --- | --- | --- |
+| **Public S3 demo** | Explore six sample cameras, change enhancement modes and inspect example events. | The browser loads static files and simulated metrics. Uploads and real alerts are disabled. |
+| **Local application** | Process video or a webcam with FastAPI, OpenCV and YOLOv8n. | Recordings and event evidence stay on the backend by default. |
+| **Local application with AWS** | Review shared event history and receive high-severity email alerts. | The backend sends paired event images and metadata to a separate private bucket. Full recordings stay local. |
+
+**Verified in Mumbai** · In two synthetic tests, a low-severity event skipped email and a dense-fog alert reached the subscribed inbox. [See the results](docs/aws-verification.md).
 
 ## What the operator sees
 
@@ -17,7 +25,7 @@ A camera operator sees a pedestrian-shaped outline after enhancing a foggy road 
 
 ## Architecture
 
-![Local video processing, FastAPI and React, with an optional S3, Lambda, DynamoDB and SNS event path](docs/architecture.svg)
+![Local video processing, FastAPI and React, with a public S3 demo and separate private AWS event pipeline](docs/architecture.svg)
 
 [Full-resolution diagram for presentations](docs/architecture.png) · [Frame and event contracts](contracts/README.md)
 
@@ -44,7 +52,7 @@ The [alert rules](backend/app/events.py) use source time. Ten continuous seconds
 
 ## Run locally
 
-The integrated demo was tested on Windows with Python 3.15 and Node.js 24. Use a trusted checkout and trusted model files. The local workflow needs no AWS credentials.
+The integrated demo was tested on Windows with Python 3.15 and Node.js 24. Use a trusted checkout and trusted model files. A fresh clone runs without AWS credentials. If you already configured `backend/.env`, check the [cloud settings](backend/aws/README.md#connect-the-local-backend) before processing private footage.
 
 **Terminal 1 · FastAPI** — start at the repository root in PowerShell.
 
@@ -66,7 +74,7 @@ npm run dev
 
 Open the local URL printed by Vite. The development proxy forwards API and WebSocket traffic to port 8000. Check [API status](http://127.0.0.1:8000/api/status) for `engine_mode` set to `real` and `state` set to `idle` before your first upload.
 
-## Try the demo
+## Try a local recording
 
 1. Open **Live Monitoring → Choose video**. Select a road clip you have permission to use, keep **Auto enhancement** and click **Upload and start**. Leave adaptive sampling off for repeatable comparisons.
 2. Switch to side-by-side view. Turn on **Show review candidates** and pause a frame to compare the same object across views. Pausing the display leaves processing running.
@@ -77,13 +85,15 @@ For a UI walkthrough without footage, select **Demo mode** in Settings. It uses 
 
 ## Where AWS fits
 
-**The local pipeline works independently. The AWS delivery path has automated tests with mocked clients. Live deployment and email delivery remain unverified.**
+**Public dashboard.** Amazon S3 serves the React demo over HTTPS. It has no access to event data or AWS credentials. The complete application runs locally.
 
-For each qualifying event, FastAPI saves two JPEGs and metadata locally. With cloud delivery configured, the [AWS adapter](backend/app/aws.py) writes the two snapshots to private **Amazon S3**, then writes `metadata.json`. The full recording stays on the backend.
+**Event delivery.** FastAPI saves the original and enhanced snapshots on disk. With AWS enabled, [Boto3](backend/app/aws.py) writes both JPEGs to private S3, followed by `metadata.json`. The metadata upload triggers [Lambda](backend/aws/ingest.py), which indexes the event in DynamoDB and publishes high-severity notifications to a confirmed SNS email subscription.
 
-The metadata upload triggers [AWS Lambda](backend/aws/ingest.py). It validates the record, uses the event ID to handle retries in **Amazon DynamoDB**, and requests email through **Amazon SNS** for high-severity events. The API can retrieve cloud history and generate temporary snapshot links. Successful SNS publication alone does not confirm inbox delivery.
+**Operator review.** FastAPI merges local and cloud history by event ID. Local records keep their snapshot routes. Cloud-only records receive short-lived signed URLs. The public dashboard never queries that history.
 
-The [CloudFormation template](backend/aws/template.yaml) describes these resources. Before live use, review the IAM policies. The Lambda duplicate-event path needs `dynamodb:GetItem`, which the current template omits. The API needs scoped S3 write and snapshot read access plus DynamoDB scan and camera-index query access. Confirm the SNS subscription before testing. No cloud deployment is required for the local quick start.
+**Operations.** [CloudFormation](backend/aws/template.yaml) provisions the event stack. IAM limits access, and CloudWatch collects Lambda logs. The private event objects, database items and function logs have seven-day retention settings. Local files have a separate lifetime.
+
+[Deployment and troubleshooting](backend/aws/README.md) · [Live test evidence](docs/aws-verification.md) · [Hackathon write-up](docs/submission.md)
 
 ## Evaluation and limits
 

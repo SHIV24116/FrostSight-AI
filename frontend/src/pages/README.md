@@ -1,5 +1,8 @@
-# Frontend · pages
+# Operator pages
 
-Plan Overview for camera counts, trends and recent alerts. Live shows paired feeds, FPS, counts, camera selection, upload, start and stop. Use paired snapshots for precise slider comparisons. Add pause, algorithm choice and snapshot controls with backend support. History shows time, location, severity, counts, both images and notification status. Defer detailed analytics.
+- [Overview](Overview.jsx) shows current conditions, the comparison preview and recent session events.
+- [Live Monitoring](LiveMonitoring.jsx) handles local video and camera controls. The S3 demo uses sample cameras.
+- [Event History](EventHistory.jsx) displays paired evidence and publication status. Cloud-enabled FastAPI merges records by event ID.
+- [Analytics](Analytics.jsx) summarizes sampled frames and recent sessions. The event table alone cannot reconstruct continuous visibility.
 
-[Member 4 checklist](../../README.md)
+[Dashboard setup](../../README.md)

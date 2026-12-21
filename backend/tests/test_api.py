@@ -4,7 +4,7 @@ import cv2
 import numpy as np
 from fastapi.testclient import TestClient
 
-from app.main import app
+from app.main import app, settings
 
 
 def test_api_health_status_and_invalid_upload():
@@ -16,7 +16,8 @@ def test_api_health_status_and_invalid_upload():
     assert response.status_code == 400
 
 
-def test_valid_upload_returns_opaque_id(tmp_path):
+def test_valid_upload_returns_opaque_id(tmp_path, monkeypatch):
+    monkeypatch.setattr(settings, "upload_dir", tmp_path)
     path = tmp_path / "clip.avi"
     writer = cv2.VideoWriter(str(path), cv2.VideoWriter_fourcc(*"MJPG"), 5, (64, 48))
     writer.write(np.zeros((48, 64, 3), dtype=np.uint8))
@@ -29,7 +30,7 @@ def test_valid_upload_returns_opaque_id(tmp_path):
 
 
 def test_websocket_gets_frame_and_stop_is_idempotently_reported(monkeypatch):
-    from app.main import pipeline, settings
+    from app.main import pipeline
     monkeypatch.setattr(settings, "engine_mode", "fake")
     from app.engines import FakeCVEngine, FakeAIEngine
     monkeypatch.setattr(pipeline, "cv", FakeCVEngine())

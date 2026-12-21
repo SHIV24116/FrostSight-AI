@@ -1,5 +1,5 @@
 # Computer Vision · tests
 
-Exercise clear, light, moderate, dense and blocked inputs. Assert unchanged original bytes, equal shapes and correct bypass. Report held-out accuracy and macro F1, paired PSNR and SSIM where aligned references exist, and time per method.
+See [CV integration tests](../../backend/tests/test_cv_integration.py) for capture and session checks. [Backend tests](../../backend/tests/README.md) disable live event uploads. Evaluate classifier accuracy separately from the six-clip regression comparison.
 
-[Member 1 checklist](../README.md)
+[Computer vision overview](../README.md)

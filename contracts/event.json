@@ -10,10 +10,10 @@
   "unverified_objects": 1,
   "fog_level": "dense",
   "event_id": "EVT_1024",
-  "location": "Main Campus Gate",
+  "location": "Sample road camera",
   "event_type": "LOW_VISIBILITY",
   "severity": "high",
   "notification_status": "sent",
-  "original_url": "/demo/EVT_1024/original.jpg",
-  "enhanced_url": "/demo/EVT_1024/enhanced.jpg"
+  "original_url": "/api/events/EVT_1024/original.jpg",
+  "enhanced_url": "/api/events/EVT_1024/enhanced.jpg"
 }

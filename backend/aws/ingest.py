@@ -1,6 +1,7 @@
 """S3 metadata trigger: idempotently index an event and request high-severity email."""
 import json
 import os
+import time
 from urllib.parse import unquote_plus
 
 import boto3
@@ -35,6 +36,9 @@ def handler(event, context):
         item = json.loads(boto3.client("s3").get_object(Bucket=bucket, Key=key)["Body"].read())
         _validate_event(item)
         event_id = item["event_id"]
+        if key != f"events/{event_id}/metadata.json":
+            raise ValueError("event id does not match object path")
+        item["expires_at"] = int(time.time()) + 7 * 86400
         item["camera_time"] = f"{item['timestamp']}#{event_id}"
         high_notice = item.get("severity") == "high" and bool(os.environ.get("SNS_TOPIC_ARN"))
         item.update(notification_status="pending" if high_notice else "skipped", original_key=f"events/{event_id}/original.jpg", enhanced_key=f"events/{event_id}/enhanced.jpg")
@@ -42,7 +46,7 @@ def handler(event, context):
             table.put_item(Item=item, ConditionExpression="attribute_not_exists(event_id)")
         except ClientError as exc:
             if exc.response["Error"]["Code"] == "ConditionalCheckFailedException":
-                existing = table.get_item(Key={"event_id": event_id}).get("Item", {})
+                existing = table.get_item(Key={"event_id": event_id}, ConsistentRead=True).get("Item", {})
                 if not high_notice or existing.get("notification_status") == "sent":
                     results.append({"event_id": event_id, "status": "duplicate"})
                     continue

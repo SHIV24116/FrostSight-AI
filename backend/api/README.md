@@ -1,5 +1,9 @@
-# Backend and AWS · api
+# FastAPI interface
 
-Plan FastAPI routes, request schemas and WebSocket handlers from the shared contract. Validate upload size and decodeability, assign opaque IDs and resolve paths server-side. Support status polling when the socket disconnects. Keep inference outside request handlers.
+[Routes](../app/main.py) · [Schemas](../app/models.py) · [Shared contract](../../contracts/README.md)
 
-[Member 3 checklist](../README.md)
+The local API accepts video uploads, runs one camera session, streams metrics and serves matched JPEG pairs. The public S3 demo has no connection to these routes.
+
+`GET /api/events` merges local records with DynamoDB results, newest first. For one camera, pass `?camera_id=CAM_01`. Local records use relative snapshot paths. Cloud-only records use expiring signed URLs. Refresh history to renew links. Avoid logging URLs or exposing this single-session API publicly.
+
+[Backend setup](../README.md) · [AWS configuration](../aws/README.md)

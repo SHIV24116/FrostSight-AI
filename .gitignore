@@ -1,0 +1,36 @@
+# Local configuration and AWS credentials
+.env
+.env.*
+!.env.example
+.aws/
+*accessKeys.csv
+*credentials.csv
+*.pem
+*.key
+
+# Python environments, test outputs and caches
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Local recordings, event evidence and generated deployment files
+.frostsight/
+*.mp4
+*.avi
+*.mov
+*.mkv
+*.webm
+backend-aws.zip
+
+# Frontend dependencies, builds and local tooling
+node_modules/
+frontend/dist/
+*.log
+.DS_Store
+Thumbs.db
+desktop.ini

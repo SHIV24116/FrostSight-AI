@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1600" height="900" viewBox="0 0 1600 900" role="img" aria-labelledby="title desc">
 <title id="title">FrostSight AI system architecture</title>
-<desc id="desc">FastAPI runs the local camera, visibility and detection pipeline. The React dashboard receives paired frames and metrics. Events are saved locally. Optional AWS delivery sends snapshots and metadata to S3, triggering Lambda to index events in DynamoDB and request high-severity email via SNS.</desc>
+<desc id="desc">A public S3 dashboard uses samples only. In the local application, FastAPI coordinates video analysis and stores evidence. Boto3 sends event files to private S3. Metadata triggers Lambda to index records in DynamoDB and publish high-severity email via SNS. CloudWatch captures logs.</desc>
 <defs>
   <linearGradient id="bg" x2="1" y2="1"><stop stop-color="#091626"/><stop offset="1" stop-color="#09101e"/></linearGradient>
   <marker id="tip" orient="auto-start-reverse" markerWidth="8" markerHeight="8" refX="7" refY="4"><path fill="#51dbda" d="M0 0 8 4 0 8Z"/></marker>
@@ -25,10 +25,10 @@
   <use href="#arm" transform="rotate(60)"/><use href="#arm" transform="rotate(120)"/><use href="#arm" transform="rotate(180)"/><use href="#arm" transform="rotate(240)"/><use href="#arm" transform="rotate(300)"/>
 </g>
 <text x="115" y="75" font-size="44" font-weight="700">FrostSight AI</text>
-<text x="1550" y="72" text-anchor="end" class="sub">System architecture</text>
+<text x="1550" y="72" text-anchor="end" class="sub">Public demo on Amazon S3  /  Sample data only</text>
 <path d="M48 105H1552" stroke="#304257"/>
 <text x="50" y="148" class="badge">LOCAL PROCESSING</text>
-<text x="1550" y="148" text-anchor="end" class="small">One FastAPI session per video or camera</text>
+<text x="1550" y="148" text-anchor="end" class="small">One active session  /  Full recordings stay local</text>
 <g transform="translate(50 176)"><rect class="panel" width="440" height="158" rx="16"/><path class="icon" transform="translate(25 23)" d="M0 6H24V28H0ZM24 13L35 7V27L24 21Z"/><text class="name" x="78" y="50">Video input</text><text class="sub" x="26" y="96">Webcam or uploaded clip</text><text class="sub" x="26" y="129">Sample with source timestamps</text></g>
 <g transform="translate(580 176)"><rect class="panel" width="440" height="158" rx="16"/><path class="icon" transform="translate(25 23)" d="M0 10H21M12 18H34M2 26H27"/><text class="name" x="78" y="50">Visibility engine</text><text class="sub" x="26" y="96">Random Forest fog estimate</text><text class="sub" x="26" y="129">Original + CLAHE or DCP view</text></g>
 <g transform="translate(1110 176)"><rect class="panel" width="440" height="158" rx="16"/><path class="icon" transform="translate(25 23)" d="M0 11V1H11M23 1H34V11M34 23V33H23M11 33H0V23M10 10H24V24H10Z"/><text class="name" x="78" y="50">Detection engine</text><text class="sub" x="26" y="96">YOLOv8n on usable views</text><text class="sub" x="26" y="129">Match boxes and track over time</text></g>
@@ -40,13 +40,13 @@
 <path class="line" d="M1180 542V571H270V551"/>
 <text x="800" y="607" class="small" text-anchor="middle">FastAPI serves paired images over HTTP and streams metrics over WebSocket.</text>
 <path d="M48 635H1552" stroke="#68543d" stroke-dasharray="7 7"/>
-<text x="50" y="680" class="badge amber">OPTIONAL AWS DELIVERY</text>
-<text x="580" y="680" class="small">Integration tested with mocks · Live deployment unverified</text>
+<text x="50" y="680" class="badge amber">AWS EVENT DELIVERY</text>
+<text x="580" y="680" class="small">Mumbai  /  CloudFormation  ·  IAM  ·  CloudWatch Logs</text>
 <path class="route" d="M1420 542V703"/>
-<text x="1406" y="607" text-anchor="end" class="small amber">Events only</text>
+<text x="1406" y="607" text-anchor="end" class="small amber">Boto3</text>
 <rect class="cloud" x="1110" y="713" width="440" height="145" rx="16"/>
-<text x="1136" y="758" class="name">Amazon S3</text>
-<text x="1136" y="798" class="sub">Store snapshots first</text>
+<text x="1136" y="758" class="name">Private Amazon S3</text>
+<text x="1136" y="798" class="sub">Write both JPEGs first</text>
 <text x="1136" y="832" class="sub">Write metadata to trigger Lambda</text>
 <path class="route" d="M1110 785H1030"/>
 <rect class="cloud" x="580" y="713" width="440" height="145" rx="16"/>
@@ -57,5 +57,5 @@
 <rect class="cloud" x="50" y="700" width="440" height="76" rx="13"/>
 <text x="72" y="731" font-size="25" font-weight="700">Amazon DynamoDB</text><text x="72" y="760" class="small">Event history and notification status</text>
 <rect class="cloud" x="50" y="794" width="440" height="76" rx="13"/>
-<text x="72" y="825" font-size="25" font-weight="700">Amazon SNS</text><text x="72" y="854" class="small">Email for high-severity events</text>
+<text x="72" y="825" font-size="25" font-weight="700">Amazon SNS</text><text x="72" y="854" class="small">High-severity email to subscribers</text>
 </svg>

@@ -1,5 +1,12 @@
-# Backend and AWS · tests
+# Backend verification
 
-Replay timed fake results at two sampling rates. Assert identical event timing, one alert per episode, no upload for ordinary frames and no duplicate record on retry. Test disconnect, invalid upload and AWS outage. Record end-to-end latency, FPS and missed or false alerts.
+Run from the repository root after [installing dependencies](../../README.md#run-locally).
 
-[Member 3 checklist](../README.md)
+```powershell
+.\.venv\Scripts\python.exe -m pytest backend/tests -q
+.\.venv\Scripts\python.exe -m pytest backend/tests/test_notification_path.py backend/tests/test_delivery.py -q
+```
+
+[The test configuration](conftest.py) disables the configured event bucket and table for pytest. The [notification tests](test_notification_path.py) exercise the uploader and Lambda handler with mocked clients, including metadata ordering, severity and duplicate handling. The [outage test](test_delivery.py) checks that failures are retried and recorded.
+
+For a separate live check, use the [verification procedure](../aws/README.md#verify-delivery). A confirmed high-severity test sends real email. [Recorded results](../../docs/aws-verification.md) include an independent inbox check.

@@ -1,25 +1,25 @@
-# FrostSight AI | Amazon Winter Hack
+# FrostSight AI · Amazon Winter Hack
 
-**One-line pitch**
+[Public dashboard](https://frostsight-demo-01a28a71.s3.ap-south-1.amazonaws.com/index.html) · [Source code](https://github.com/SHIV24116/FrostSight-AI) · [Video walkthrough](demo-script.md) · [AWS verification](aws-verification.md)
 
-FrostSight helps road camera operators inspect what fog enhancement reveals and where an object detection still needs a second look.
+## What does your project do?
 
-## Submission write-up
+Fog can hide road users, and enhancing a frame can make a reflection look like a vehicle. FrostSight AI helps traffic and security operators check what a camera sees by comparing original footage with an enhanced view at the same timestamp.
 
-**The problem**
+A Random Forest estimates fog severity. OpenCV adjusts contrast or applies Dark Channel Prior dehazing. YOLOv8n detects road users in both views, and ByteTrack follows movement over time. Weak detections remain available for review outside the displayed totals. When the image is too dark to assess, detection pauses.
 
-Fog can hide pedestrians and vehicles from roadside cameras. Increasing contrast can also make a reflection or roadside marker look like an object. Operators need a way to check what changed before acting on an alert.
+The React dashboard shows paired evidence, fog trends and alert history. After ten continuous seconds of dense fog, the backend records an event. Operators can revisit both snapshots and receive high-severity alerts by email.
 
-**What we built**
+## How did you use AWS?
 
-FrostSight pairs each original frame with an enhanced view. A Random Forest estimates fog severity and selects local contrast enhancement or dehazing. YOLOv8n detects road users in usable views. We match boxes across the pair, track objects over time and flag weak evidence for review. The React dashboard shows both images, the video timestamp and the evidence behind each alert.
+**Open-source tools.** Our Python backend uses Boto3 to upload event evidence, query DynamoDB and generate temporary snapshot links. The full recording stays on the local machine.
 
-In one test, the detector proposed a pedestrian in both views. FrostSight still flagged the weak evidence for review. On severely underexposed frames, the system reports unknown visibility and pauses detection.
+**AWS services.** Amazon S3 serves a public React demo with sample imagery and simulated metrics. A separate private S3 bucket stores real event evidence. The final metadata upload triggers AWS Lambda, which validates the record, indexes it in Amazon DynamoDB and publishes high-severity alerts through Amazon SNS. AWS IAM separates application and Lambda permissions. Amazon CloudWatch Logs captures Lambda execution logs. AWS CloudFormation provisions the event stack.
 
-**Where AWS fits**
+**What we verified.** We ran two synthetic events through the deployed pipeline in Mumbai. Lambda indexed both. The low-severity event skipped email. The dense-fog alert reached the subscribed inbox, where we matched the event ID to DynamoDB. Both signed image links worked in a separate storage test, and anonymous requests returned HTTP 403.
 
-FastAPI saves events locally. Our optional AWS integration sends paired snapshots and metadata to Amazon S3 while the video stays on the backend. A metadata upload triggers AWS Lambda to index the event in Amazon DynamoDB and request high-severity email alerts through Amazon SNS. We tested the integration with mocked AWS clients. Live deployment and email delivery remain unverified.
+## Deployed link
 
-## Repository
+https://frostsight-demo-01a28a71.s3.ap-south-1.amazonaws.com/index.html
 
-[github.com/SHIV24116/FrostSight-AI](https://github.com/SHIV24116/FrostSight-AI)
+The public link is a sample dashboard. The video shows the local application processing real footage and summarizes the separate live AWS tests. The project supports operator review and does not establish whether a road is safe.

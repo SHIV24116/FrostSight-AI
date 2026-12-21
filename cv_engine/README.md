@@ -1,13 +1,16 @@
-# Member 1 · Computer Vision
+# Computer vision engine
 
-Supply frames and visibility estimates to Member 3. Start with a local road clip and inspect paired frames without a server.
+[CVPipeline](pipeline.py) runs locally inside FastAPI. Each session has its own visibility smoothing and adaptive enhancement state. Both the original and processed image go to the [AI engine](../ai_engine/README.md) when visibility is usable.
 
-Read the [team plan](../README.md) and [v1 interfaces](../contracts/README.md) first. Work through these folders in order and add tests as you go.
+| Stage | Implementation |
+| --- | --- |
+| Capture | [Frame extractor](capture/frame_extractor.py) samples a video or local camera and keeps source timing. |
+| Visibility | [Feature extraction](visibility/feature_extractor.py) and [classification](visibility/fog_classifier.py) supply the fog estimate. |
+| Enhancement | [The policy](enhancement/enhancement_policy.py) selects the original, CLAHE or Dark Channel Prior processing. |
+| Training | [Training workflow](training/README.md) describes dataset preparation and evaluation. |
 
-- [capture](capture/README.md) — Plan capture.py with OpenCV VideoCapture for a local webcam index or uploaded video path.
-- [visibility](visibility/README.md) — Plan features.py and classifier.py.
-- [enhancement](enhancement/README.md) — Plan clahe.py, dark_channel.py and policy.py.
-- [training](training/README.md) — Plan prepare_dataset.py and train_classifier.py.
-- [tests](tests/README.md) — Exercise clear, light, moderate, dense and blocked inputs.
+Follow the [local setup](../README.md#run-locally) to use the included [model](models/fog_v2.joblib). Use `FROSTSIGHT_ENGINE_MODE=cv` to run without object detection. CV-only mode can still generate visibility alerts. Disable [AWS delivery](../backend/aws/README.md#connect-the-local-backend) for offline tests.
 
-Before integration, document your setup, dependency versions, test command and a sample result here. Keep module-specific dependencies in this folder.
+The vision module does not upload frames. The backend evaluates [event rules](../contracts/README.md#event-rules) against the source timeline and sends evidence only for emitted events.
+
+[Integration tests](../backend/tests/test_cv_integration.py) · [Evaluation limits](../README.md#evaluation-and-limits)

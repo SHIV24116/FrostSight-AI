@@ -1,5 +1,7 @@
-# Frontend · hooks
+# Session hooks
 
-Plan useMetrics and useSession. Subscribe once per session, ignore old frames and close on unmount. Mark stale data on disconnect, retry with backoff and refresh status before resuming.
+[useMonitor](useMonitor.js) manages API status, WebSocket updates, event history and demo data. It keeps current-session events separate from historical records. New event indicators do not confirm SNS delivery.
 
-[Member 4 checklist](../../README.md)
+[useFramePair](useFramePair.js) retrieves matched views for the displayed session and frame. The hosted sample dashboard runs without a FastAPI connection.
+
+[Dashboard setup](../../README.md)

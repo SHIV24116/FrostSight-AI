@@ -9,12 +9,22 @@ Parameters:
     Description: S3 bucket containing the packaged Lambda deployment artifact.
   NotificationEmail:
     Type: String
+    Default: ''
+    NoEcho: true
+Conditions:
+  HasEmail: !Not [!Equals [!Ref NotificationEmail, '']]
 Resources:
   EventBucket:
     Type: AWS::S3::Bucket
     DependsOn: AllowBucketInvoke
     Properties:
       BucketName: !Ref BucketName
+      LifecycleConfiguration:
+        Rules:
+          - Id: ExpireEventFiles
+            Prefix: events/
+            Status: Enabled
+            ExpirationInDays: 7
       PublicAccessBlockConfiguration:
         BlockPublicAcls: true
         IgnorePublicAcls: true
@@ -36,6 +46,7 @@ Resources:
     Properties:
       KmsMasterKeyId: alias/aws/sns
   EmailSubscription:
+    Condition: HasEmail
     Type: AWS::SNS::Subscription
     Properties:
       Protocol: email
@@ -44,7 +55,9 @@ Resources:
   EventTable:
     Type: AWS::DynamoDB::Table
     Properties:
-      BillingMode: PAY_PER_REQUEST
+      BillingMode: PROVISIONED
+      ProvisionedThroughput: { ReadCapacityUnits: 2, WriteCapacityUnits: 2 }
+      TimeToLiveSpecification: { AttributeName: expires_at, Enabled: true }
       AttributeDefinitions:
         - AttributeName: event_id
           AttributeType: S
@@ -57,6 +70,7 @@ Resources:
           KeyType: HASH
       GlobalSecondaryIndexes:
         - IndexName: camera-time-index
+          ProvisionedThroughput: { ReadCapacityUnits: 2, WriteCapacityUnits: 2 }
           KeySchema:
             - AttributeName: camera_id
               KeyType: HASH
@@ -82,17 +96,32 @@ Resources:
                 Action: [s3:GetObject]
                 Resource: !Sub 'arn:${AWS::Partition}:s3:::${BucketName}/events/*/metadata.json'
               - Effect: Allow
-                Action: [dynamodb:PutItem, dynamodb:UpdateItem]
+                Action: [dynamodb:GetItem, dynamodb:PutItem, dynamodb:UpdateItem]
                 Resource: !GetAtt EventTable.Arn
               - Effect: Allow
                 Action: [sns:Publish]
                 Resource: !Ref EventTopic
               - Effect: Allow
-                Action: [logs:CreateLogGroup, logs:CreateLogStream, logs:PutLogEvents]
-                Resource: '*'
+                Action: [kms:GenerateDataKey, kms:Decrypt]
+                Resource: !Sub 'arn:${AWS::Partition}:kms:${AWS::Region}:${AWS::AccountId}:key/*'
+                Condition:
+                  StringEquals:
+                    kms:ViaService: !Sub 'sns.${AWS::Region}.${AWS::URLSuffix}'
+                  ForAnyValue:StringEquals:
+                    kms:ResourceAliases: alias/aws/sns
+              - Effect: Allow
+                Action: [logs:CreateLogStream, logs:PutLogEvents]
+                Resource: !Sub 'arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:/aws/lambda/${AWS::StackName}-ingest:*'
+  IngestLogs:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub '/aws/lambda/${AWS::StackName}-ingest'
+      RetentionInDays: 7
   EventIngest:
     Type: AWS::Lambda::Function
+    DependsOn: IngestLogs
     Properties:
+      FunctionName: !Sub '${AWS::StackName}-ingest'
       Runtime: python3.12
       Handler: ingest.handler
       Role: !GetAtt EventIngestRole.Arn
@@ -103,13 +132,14 @@ Resources:
       Environment:
         Variables:
           EVENT_TABLE: !Ref EventTable
-          SNS_TOPIC_ARN: !Ref EventTopic
+          SNS_TOPIC_ARN: !If [HasEmail, !Ref EventTopic, '']
   AllowBucketInvoke:
     Type: AWS::Lambda::Permission
     Properties:
       Action: lambda:InvokeFunction
       FunctionName: !Ref EventIngest
       Principal: s3.amazonaws.com
+      SourceAccount: !Ref AWS::AccountId
       SourceArn: !Sub 'arn:${AWS::Partition}:s3:::${BucketName}'
 Outputs:
   BucketName: { Value: !Ref EventBucket }

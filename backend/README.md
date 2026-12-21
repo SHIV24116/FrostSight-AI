@@ -56,13 +56,15 @@ speed permits. Pause uses the paired JPEG cache.
   If the AI weights are unavailable, explicitly set `FROSTSIGHT_ENGINE_MODE=cv`
   before starting the server to run without AI.
 
-## AWS
+## AWS event delivery
 
-`aws/template.yaml` provisions a private S3 bucket, DynamoDB event table with camera/time index, Lambda ingestion, and SNS topic/email subscription. `aws/ingest.py` deduplicates by `event_id`; high severity requests SNS email and records notification status. The recipient must confirm the SNS subscription. Upload the Lambda artifact to the supplied artifact bucket at `frostsight/backend-aws.zip` before deploying. No resources are deployed by this repository.
+[Deployment guide](aws/README.md) · [Example configuration](.env.example) · [Verified test results](../docs/aws-verification.md)
 
-To package on PowerShell, run `Compress-Archive -Path aws\ingest.py -DestinationPath backend-aws.zip`, then upload it with `aws s3 cp backend-aws.zip s3://ARTIFACT_BUCKET/frostsight/backend-aws.zip`. Deploy with `aws cloudformation deploy --template-file aws\template.yaml --stack-name frostsight-backend --capabilities CAPABILITY_IAM --parameter-overrides BucketName=UNIQUE_EVENT_BUCKET ArtifactBucket=ARTIFACT_BUCKET NotificationEmail=operator@example.com`. Use your chosen bucket names and a real notification address.
+The [session pipeline](app/pipeline.py) saves each event locally before scheduling uploads. Setting both `FROSTSIGHT_S3_BUCKET` and `FROSTSIGHT_DYNAMODB_TABLE` enables the [Boto3 adapter](app/aws.py). Inference stays local. Use a dedicated profile and keep the API bound to loopback. It serves one shared session and has no per-user authorization.
 
-For API S3 delivery configure bucket/table/topic/region using the corresponding `FROSTSIGHT_` environment settings and AWS's standard role/credential chain. Never store credentials in `.env` committed to Git. For deployment, grant the API role only `s3:PutObject` on `events/*`; Lambda uses its scoped role. Temporary URLs should be generated server side with a short expiration.
+- `GET /api/events` merges DynamoDB history with the local store and sorts newest first. An optional `camera_id` selects the camera index. If AWS is unavailable, the API keeps serving local events.
+- Matching local records retain `GET /api/events/{event_id}/{view}.jpg` links. For cloud-only events the API generates S3 links with a 15-minute lifetime. Refresh history to renew them.
+- Lambda owns high-severity SNS publication. A dashboard notification means an event exists. Check `notification_status` for publication status and the receiving mailbox for delivery.
 
 ## Checks
 

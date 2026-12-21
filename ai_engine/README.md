@@ -1,8 +1,8 @@
-# Member 2 · AI Engine
+# AI engine
 
-Supply detection evidence to Member 3. `ai_engine.analyze(session_id, frame_id, original, enhanced, fog_level)` returns `objects` and the four count fields from [frame.json](../contracts/frame.json). `ai_engine.reset(session_id)` releases tracking state. Both images are read-only uint8 BGR arrays; the engine never mutates them or returns pixels.
+The engine supplies detection evidence to the local backend. `ai_engine.analyze(session_id, frame_id, original, enhanced, fog_level)` returns `objects` and the four count fields from [frame.json](../contracts/frame.json). `ai_engine.reset(session_id)` releases tracking state. Both images are read-only uint8 BGR arrays; the engine never mutates them or returns pixels.
 
-Read the [team plan](../README.md) and [v1 interfaces](../contracts/README.md) first.
+Inference runs locally. The [event rules](../backend/app/events.py) can turn a persistent enhanced-only person into a high-severity event. Only the [backend](../backend/aws/README.md) handles AWS delivery. The detector needs no cloud credentials.
 
 ## Modules
 

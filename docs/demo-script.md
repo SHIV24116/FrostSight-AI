@@ -1,62 +1,59 @@
-# FrostSight AI | Recording plan
+# FrostSight AI demo walkthrough
 
-**Target length: 2 minutes 40 seconds.** Record the screen first, then add narration. The timestamps below refer to the edited demo. Source timestamps refer to the uploaded footage.
+**Runtime 2 min 40 s** · [Captions](demo-captions.srt) · [Architecture](architecture.svg) · [AWS test evidence](aws-verification.md)
 
-## Before recording
+The narration below follows the final Winter Hack edit. The road scenes are edited recordings of the local application. The AWS segment uses two separate synthetic test events. The [hosted demo](https://frostsight-demo-01a28a71.s3.ap-south-1.amazonaws.com/index.html) runs on sample data.
 
-Use footage cleared for public display. The clip IDs below identify local test recordings and do not establish publication rights. If you substitute footage, update the narration to match what appears. Use real engine mode, automatic enhancement and fixed sampling. Record each session separately so you can cut between them without waiting for processing.
+## 0:00 · The problem
 
-## 0:00–0:15 | Open with the decision
+Open with a road replay and a wipe between views.
 
-**Show** the original and enhanced road side by side. Freeze on a faint object before revealing boxes.
+> Can you make out the vehicle ahead? Watch the lane markings as we cut through the fog. We built FrostSight AI to help traffic operators check what a roadside camera sees in poor visibility.
 
-**Say** “When fog hides a road user, enhancing the image can help. But what if the enhancement makes a roadside marker look like a person? FrostSight gives the operator both views and a way to check the detection.”
+## 0:14 · Video upload and enhancement
 
-## 0:15–0:40 | Follow a frame
+Select a local recording. Compare the original and enhanced frames.
 
-**Show** Live Monitoring, Choose video, Auto enhancement and Upload and start. Cut to the comparison slider and switch to side-by-side view. Keep the fog label and method visible.
+> In our local app, I select a road video, leave enhancement on automatic, and start processing. A random forest estimates fog severity. Our OpenCV pipeline enhances the right side and preserves the original on the left. Light fog calls for local contrast adjustment. Here, dense fog calls for conservative Dark Channel Prior dehazing.
 
-**Say** “We start with the original frame. A Random Forest estimates fog severity. Light fog gets a local contrast adjustment. In heavier fog we use Dark Channel Prior dehazing. The original stays available, and both views share the same video timestamp.”
+## 0:40 · Detection and review
 
-## 0:40–1:10 | Inspect AI evidence
+Follow green matches, then inspect the purple candidate on frame 300.
 
-**Show** clip 15352698 near 10.00 seconds. In the recorded replay, frame 300 contained two matched vehicles and one purple foreground candidate. Toggle Show review candidates. Cut to clip 14256267 around 50.10 seconds for a weak person candidate. Use a freeze frame from the recording if needed.
+> Watch the green boxes. YOLOv8 detects road users in both views. ByteTrack follows them across frames. Let's pause at ten seconds. Both vehicles match. But that purple box at the bottom appears only after enhancement. We keep that candidate for review and exclude it from the count. Enhancement can create misleading shapes.
 
-**Say** “Here the detector finds a car and a truck in both views. This large box at the bottom appears only after enhancement. We keep it for review and exclude it from the count. Even agreement can be misleading. In this second example, both views suggest a person, but the evidence is weak enough to flag for inspection.”
+## 1:05 · Event timing and analytics
 
-## 1:10–1:35 | Show an event
+Show the timer and snapshots from a separate local replay. Cloud notifications were off for this recording.
 
-**Show** a separate recording of clip 14256267 approaching 15.00 seconds. Hold on the pending timer, then the low-visibility event. Open the event and show its paired snapshots.
+> On a second recording, watch the blue timer. A brief change in visibility won't trigger a sustained fog alert. Fifteen seconds in, dense fog has lasted ten seconds. A new event appears. Opening it brings back both snapshots. Analytics shows when visibility changed. Here, dense fog accounts for nearly ninety percent of the sampled frames.
 
-**Say** “A brief change in visibility should not trigger a sustained fog alert. Watch the timer. After ten continuous seconds of dense fog, FrostSight records an event. We can reopen the original and enhanced snapshots and see precisely when the alert occurred.”
+## 1:31 · What we learned
 
-## 1:35–1:55 | Show uncertainty
+Show the underexposed frame and paused detector.
 
-**Show** the Analytics visibility chart and agreement metric. Cut to the underexposure message in clip 19001188 near the beginning.
+> Testing six videos taught us when to stop. This scene is too dark. Detection pauses. Zero boxes here don't mean an empty road.
 
-**Say** “Agreement measures how often detections match across views. It cannot tell us whether both views are correct. When the image is too dark to assess, FrostSight pauses detection. An empty detection count here tells us nothing about whether the road is clear.”
+## 1:41 · Local architecture
 
-## 1:55–2:25 | Show the AWS implementation
+Trace the React dashboard, FastAPI, OpenCV and AI engines.
 
-**Show** [the architecture slide](architecture.png), then the test file and real terminal output. Keep a visible caption reading **Local integration test · AWS clients mocked**.
+> Our React dashboard talks to a Python server through FastAPI. Both vision engines run locally, so the full recording stays on site.
 
-```powershell
-.\.venv\Scripts\python.exe -m pytest backend/tests/test_notification_path.py -v
-```
+## 1:51 · AWS architecture
 
-**Say** “The full recording stays on the backend. Our optional AWS path sends two snapshots and event metadata to S3. The metadata triggers Lambda, which indexes events in DynamoDB and requests high-severity email through SNS. This local integration test runs the handler with mocked AWS clients and checks duplicate delivery and severity filtering. Live cloud delivery is still unverified.”
+Distinguish the public demo from private event storage. Follow the two Lambda outputs.
 
-## 2:25–2:40 | Close
+> Amazon S3 hosts our public demo with sample data. The local app sends event snapshots and metadata to a separate private bucket. The metadata triggers AWS Lambda. It indexes events in DynamoDB and publishes high-severity alerts through Amazon SNS.
 
-**Show** the paired vehicle example beside the project title and repository URL.
+## 2:13 · Live AWS verification
 
-**Say** “We replayed six road clips across 2,365 sampled frames. Our goal is simple. When a camera raises a concern, the operator should be able to see the source, compare the evidence and decide what deserves a closer look.”
+Show the two synthetic records, then the matching inbox event ID. These are results summaries with private details omitted.
 
-## Submission checklist
+> These are real database results from two synthetic tests. The low-severity event skipped email. Dense fog triggered a notification. We checked the inbox separately. The email carried the same event ID as the database record, confirming delivery.
 
-- Check the deadline and time zone on the event's submission form. Assign one teammate to submit.
-- Check the public repository while signed out. Confirm the final commit includes the README, diagram and working code. Keep genuine commit history.
-- Review the recording for private information, notifications, credentials, account IDs and footage rights. Credit any third-party assets as required.
-- Keep the final cut under three minutes. Upload to YouTube as public or unlisted. Play the link in a signed-out browser and check audio, captions and legibility.
-- Copy the [short write-up](submission.md) into the form. Match all cloud claims to evidence visible in the video.
-- Submit once per team before the cutoff and save the confirmation.
+## 2:31 · Closing comparison
+
+Finish with the paired footage and repository link.
+
+> With FrostSight, operators can spot a change, compare the evidence, and decide what needs a closer look.

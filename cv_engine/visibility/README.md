@@ -1,5 +1,5 @@
 # Computer Vision · visibility
 
-Plan features.py and classifier.py. Extract grayscale standard deviation, Laplacian variance, mean HSV saturation, Canny edge fraction and mean 15 × 15 eroded channel minimum. Screen blocked or extremely dark inputs before prediction. Start with provisional rules and replace with the trained Random Forest.
+[Feature extraction](feature_extractor.py) measures contrast, sharpness, saturation, edges and dark-channel intensity. The [fog classifier](fog_classifier.py) estimates severity. Unknown visibility suppresses object detection. Only a sustained blank signal qualifies for the obstruction rule.
 
-[Member 1 checklist](../README.md)
+[Computer vision overview](../README.md)

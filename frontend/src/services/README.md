@@ -1,5 +1,7 @@
-# Frontend · services
+# Dashboard data sources
 
-Plan mock and FastAPI clients with identical methods. Read API origin from configuration. Map upload, start, stop, streams, status and events here. Use sample JSON in mock mode and show a demo badge. Never embed AWS credentials.
+[api.js](api.js) calls FastAPI over HTTP and WebSocket. `asset()` resolves relative snapshot paths against the API origin and preserves signed S3 URLs. Avoid storing or logging signed links. The browser needs no AWS SDK credentials.
 
-[Member 4 checklist](../../README.md)
+[data.js](data.js) supplies demo data. [session.js](session.js) supports session calculations. [useMonitor](../hooks/useMonitor.js) keeps the public demo separate from live requests.
+
+[Build and connection settings](../../README.md)

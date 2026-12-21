@@ -1,5 +1,5 @@
-# Frontend · components
+# Dashboard components
 
-Plan feed panels, comparison slider, status badges, metric tiles and event rows. Use navy and cyan, large feeds and text alongside colour. Scale overlays to the displayed image. Show uncertainty explicitly and keep original evidence accessible.
+[Comparison](Comparison.jsx) displays matching views. [SessionMetrics](SessionMetrics.jsx) shows processing and alert progress. [Events](Events.jsx) presents evidence, notification status and CSV export. The [navigation bar](Navbar.jsx) indicates new events independently of AWS email delivery.
 
-[Member 4 checklist](../../README.md)
+[Dashboard setup](../../README.md)

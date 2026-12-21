@@ -1,5 +1,5 @@
 # Computer Vision · capture
 
-Plan capture.py with OpenCV VideoCapture for a local webcam index or uploaded video path. Sample every third frame initially. Resize to 640 × 360, retain source timestamps, distinguish EOF from device failure and release on stop. Defer RTSP.
+[Frame extraction](frame_extractor.py) reads a webcam or local video through OpenCV. The integrated backend defaults to a stride of three. Keep the frame ID and source timestamp with the original image so event timers follow the footage.
 
-[Member 1 checklist](../README.md)
+[Computer vision overview](../README.md)

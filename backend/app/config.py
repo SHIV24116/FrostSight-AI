@@ -17,6 +17,7 @@ class Settings(BaseSettings):
     live_queue_size: int = 3
     default_location: str = "Live camera"
     aws_region: str = "ap-south-1"
+    aws_profile: str | None = None
     s3_bucket: str | None = None
     dynamodb_table: str | None = None
     sns_topic_arn: str | None = None
