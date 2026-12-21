@@ -11,7 +11,13 @@ Parameters:
     Type: String
     Default: ''
     NoEcho: true
+  EnableBackendHosting:
+    Type: String
+    AllowedValues: ['true', 'false']
+    Default: 'false'
+    Description: Add an ECR repository and EC2 instance profile for the optional container deployment.
 Conditions:
+  IncludeBackendHosting: !Equals [!Ref EnableBackendHosting, 'true']
   HasEmail: !Not [!Equals [!Ref NotificationEmail, '']]
 Resources:
   EventBucket:
@@ -93,16 +99,16 @@ Resources:
             Version: '2012-10-17'
             Statement:
               - Effect: Allow
-                Action: [s3:GetObject]
+                Action: ['s3:GetObject']
                 Resource: !Sub 'arn:${AWS::Partition}:s3:::${BucketName}/events/*/metadata.json'
               - Effect: Allow
-                Action: [dynamodb:GetItem, dynamodb:PutItem, dynamodb:UpdateItem]
+                Action: ['dynamodb:GetItem', 'dynamodb:PutItem', 'dynamodb:UpdateItem']
                 Resource: !GetAtt EventTable.Arn
               - Effect: Allow
-                Action: [sns:Publish]
+                Action: ['sns:Publish']
                 Resource: !Ref EventTopic
               - Effect: Allow
-                Action: [kms:GenerateDataKey, kms:Decrypt]
+                Action: ['kms:GenerateDataKey', 'kms:Decrypt']
                 Resource: !Sub 'arn:${AWS::Partition}:kms:${AWS::Region}:${AWS::AccountId}:key/*'
                 Condition:
                   StringEquals:
@@ -110,13 +116,55 @@ Resources:
                   ForAnyValue:StringEquals:
                     kms:ResourceAliases: alias/aws/sns
               - Effect: Allow
-                Action: [logs:CreateLogStream, logs:PutLogEvents]
+                Action: ['logs:CreateLogStream', 'logs:PutLogEvents']
                 Resource: !Sub 'arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:/aws/lambda/${AWS::StackName}-ingest:*'
   IngestLogs:
     Type: AWS::Logs::LogGroup
     Properties:
       LogGroupName: !Sub '/aws/lambda/${AWS::StackName}-ingest'
       RetentionInDays: 7
+  BackendRole:
+    Condition: IncludeBackendHosting
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal: { Service: ec2.amazonaws.com }
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: frostsight-api-access
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: ['s3:GetObject', 's3:PutObject']
+                Resource: !Sub 'arn:${AWS::Partition}:s3:::${BucketName}/events/*'
+              - Effect: Allow
+                Action: ['dynamodb:Query', 'dynamodb:Scan']
+                Resource:
+                  - !GetAtt EventTable.Arn
+                  - !Sub '${EventTable.Arn}/index/*'
+              - Effect: Allow
+                Action: ['ecr:GetAuthorizationToken']
+                Resource: '*'
+              - Effect: Allow
+                Action: ['ecr:BatchCheckLayerAvailability', 'ecr:GetDownloadUrlForLayer', 'ecr:BatchGetImage']
+                Resource: !GetAtt ApiImageRepository.Arn
+  BackendInstanceProfile:
+    Condition: IncludeBackendHosting
+    Type: AWS::IAM::InstanceProfile
+    Properties:
+      Roles:
+        - !Ref BackendRole
+  ApiImageRepository:
+    Condition: IncludeBackendHosting
+    Type: AWS::ECR::Repository
+    Properties:
+      ImageScanningConfiguration:
+        ScanOnPush: true
+      ImageTagMutability: IMMUTABLE
   EventIngest:
     Type: AWS::Lambda::Function
     DependsOn: IngestLogs
@@ -145,3 +193,5 @@ Outputs:
   BucketName: { Value: !Ref EventBucket }
   TableName: { Value: !Ref EventTable }
   TopicArn: { Value: !Ref EventTopic }
+  BackendInstanceProfile: { Condition: IncludeBackendHosting, Value: !Ref BackendInstanceProfile }
+  ApiImageRepositoryUri: { Condition: IncludeBackendHosting, Value: !GetAtt ApiImageRepository.RepositoryUri }
