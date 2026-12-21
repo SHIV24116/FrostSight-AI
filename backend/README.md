@@ -193,27 +193,6 @@ repository.
    charges. Choose an instance with enough memory for the selected ML
    dependencies and model.
 
-## Render deployment (backend + frontend, no AWS)
-
-The root `render.yaml` configures a Render Blueprint to build
-`./Dockerfile.render` using the repository root as context, run the web service
-on the free plan, and select CV-only mode. In Render, choose **New → Blueprint
-Instance**, connect the repository, and apply the Blueprint. The multi-stage
-image builds the frontend and serves it from FastAPI, so `/api` and `/ws` use
-the same origin. It has no AWS credentials or AWS resource configuration;
-events and uploads use the local store.
-
-The Render image uses `backend/requirements-render.txt` and defaults to
-`FROSTSIGHT_ENGINE_MODE=cv`, so it excludes PyTorch/Ultralytics and does not
-require YOLO weights. Object detections are disabled in this mode. For
-persistence, attach a paid Render disk at `/var/data` and set
-`FROSTSIGHT_UPLOAD_DIR=/var/data/uploads` and
-`FROSTSIGHT_EVENT_DIR=/var/data/events`. Without a disk, Render's local
-filesystem is ephemeral. For real AI detection, rebuild with the full
-`backend/requirements.txt` instead of the CV-only dependency list, set
-`FROSTSIGHT_ENGINE_MODE=real`, provide trusted YOLO weights on persistent
-storage, and set `FROSTSIGHT_AI_MODEL` to their path.
-
 ## Checks
 
 From the root run `python -m pytest backend/tests ai_engine/tests`. The test suite uses a
